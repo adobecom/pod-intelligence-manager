@@ -5,6 +5,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { useOrg } from "../contexts/OrgContext";
 import { CreateOrgModal } from "../views/CreateOrg/CreateOrgModal";
 import { PendingInvitesBanner } from "./PendingInvitesBanner";
+import { BrandMark } from "./BrandMark";
 
 const wrapper = style({
   display: "flex",
@@ -15,8 +16,6 @@ const wrapper = style({
   gap: 16,
   padding: 24,
 });
-
-const ADOBE_RED = "#e1251b";
 
 export function OrgGate({ children }: { children: ReactNode }) {
   const { hasNoOrgs, currentOrg } = useOrg();
@@ -43,7 +42,7 @@ export function OrgGate({ children }: { children: ReactNode }) {
       <>
         <div className={wrapper}>
           <Heading level={2}>
-            <span style={{ color: ADOBE_RED }}>PIM</span>
+            <BrandMark />
           </Heading>
           <Text>You're not a member of any org yet. Create one to get started.</Text>
         </div>
