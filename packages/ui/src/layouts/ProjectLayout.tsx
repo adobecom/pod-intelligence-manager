@@ -11,6 +11,7 @@ const loadOrgConfig = useOrgStore.getState().loadOrgConfig;
 const navItems = [
   { path: "", label: "Overview", end: true },
   { path: "feed", label: "Context Feed" },
+  { path: "lessons", label: "Memory v2 Lessons" },
 ];
 
 const layoutContainer = style({

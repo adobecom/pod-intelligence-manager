@@ -40,6 +40,7 @@ import memoryCandidateRoutes from "./routes/memory-candidates.js";
 import memoryAttestationRoutes from "./routes/memory-attestations.js";
 import memoryFeedbackRoutes from "./routes/memory-feedback.js";
 import memoryDecisionRoutes from "./routes/memory-decisions.js";
+import memoryLessonRoutes from "./routes/memory-lessons.js";
 import wsRoutes from "./routes/ws.js";
 import wsTunnelRoutes from "./routes/ws-tunnel.js";
 import tunnelProxyRoutes from "./routes/tunnel-proxy.js";
@@ -403,6 +404,7 @@ app.register(memoryCandidateRoutes);
 app.register(memoryAttestationRoutes);
 app.register(memoryFeedbackRoutes);
 app.register(memoryDecisionRoutes);
+app.register(memoryLessonRoutes);
 app.register(hostedMcpRoutes, {
   apiBaseUrl: `http://127.0.0.1:${PORT}`,
 });

@@ -13,6 +13,7 @@ import { ContextSearch } from "./views/ContextSearch/ContextSearch";
 import { ProjectLayout } from "./layouts/ProjectLayout";
 import { ProjectDashboard } from "./views/ProjectDashboard/ProjectDashboard";
 import { ProjectContextFeed } from "./views/ProjectContextFeed/ProjectContextFeed";
+import { Lessons } from "./views/Lessons/Lessons";
 import { MemberManagement } from "./views/OrgSettings/MemberManagement";
 import { AcceptInvite } from "./views/AcceptInvite/AcceptInvite";
 
@@ -32,6 +33,7 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <ProjectDashboard /> },
           { path: "feed", element: <ProjectContextFeed /> },
+          { path: "lessons", element: <Lessons /> },
         ],
       },
       {
