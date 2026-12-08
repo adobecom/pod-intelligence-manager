@@ -81,7 +81,7 @@ function startLoopbackListener(expectedState: string): Promise<{
 
       if (error) {
         reply.writeHead(400, { "Content-Type": "text/html" });
-        reply.end(renderPage("Sign-in failed", `Adobe IMS returned an error: ${error}. You can close this tab.`));
+        reply.end(renderPage("Sign-in failed", "Adobe IMS returned an error. You can close this tab."));
         rejectCode(new Error(`IMS authorization error: ${error}`));
         return;
       }
