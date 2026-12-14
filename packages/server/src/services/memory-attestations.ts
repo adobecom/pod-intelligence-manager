@@ -9,6 +9,7 @@ import {
 import db, { withImmediateTransaction } from "../db/connection.js";
 import type { ServiceTokenAuthMetadata } from "./service-tokens.js";
 import { recordMemoryMetric } from "./memory-metrics.js";
+import { isValidGithubRepo } from "./project-resource-bindings.js";
 import type { MemoryRepositoryBinding } from "./memory-repository-registry.js";
 import type { MemoryV2ReverificationProviderResult } from "./memory-v2-reverification.js";
 import {
@@ -223,6 +224,13 @@ export async function resolveGithubMemoryState(
     );
   }
   const repositoryPath = input.repository.repository_id.slice("github.com/".length);
+  if (!isValidGithubRepo(repositoryPath)) {
+    throw new MemoryAttestationIngressError(
+      "GitHub repository identity is invalid",
+      422,
+      "evidence_unresolvable",
+    );
+  }
   const apiUrl = `https://api.github.com/repos/${repositoryPath}/pulls/${match[1]}`;
   const headers = {
     Authorization: `Bearer ${token}`,

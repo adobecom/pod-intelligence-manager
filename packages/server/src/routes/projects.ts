@@ -38,6 +38,8 @@ import {
 } from "../services/project-source-change.js";
 import {
   changedConnectorSources,
+  GITHUB_REPO_PATTERN,
+  isValidGithubRepo,
   sanitizeProjectResources,
 } from "../services/project-resource-bindings.js";
 
@@ -55,7 +57,7 @@ const ResourcesSchema = z.object({
     })
     .optional(),
   github: z.object({
-    repos: z.array(z.string()).optional(),
+    repos: z.array(z.string().trim().regex(GITHUB_REPO_PATTERN, "must be owner/repo")).optional(),
     default_branches: z.record(z.string()).optional(),
   }).optional(),
   slack: z.object({
@@ -408,7 +410,11 @@ export default async function projectRoutes(app: FastifyInstance) {
       }
       const current = parseResources(row.resources_json) ?? {};
       const binding = sanitizeProjectResources(req.body as unknown as ProjectResources) as unknown as typeof req.body;
-      const next = addBinding(structuredClone(current), binding.source, binding.field, binding.value);
+      if (binding.source === "github" && binding.field === "repos" && !isValidGithubRepo(binding.value.trim())) {
+        reply.code(400);
+        return { error: "GitHub repo must be owner/repo" };
+      }
+      const next = addBinding(structuredClone(current), binding.source, binding.field, binding.value.trim());
       if (!next) {
         reply.code(400);
         return { error: `Unsupported resource binding ${binding.source}.${binding.field}` };
