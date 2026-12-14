@@ -12,6 +12,14 @@ export const CONNECTOR_RESOURCE_KEYS: readonly ProjectSourceHealthSource[] = [
   "git",
 ];
 
+/** GitHub repositories are interpolated into api.github.com URL paths, so only
+ * a plain owner/repo pair is accepted (no `..`, query, fragment, or extra segments). */
+export const GITHUB_REPO_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
+
+export function isValidGithubRepo(value: string): boolean {
+  return GITHUB_REPO_PATTERN.test(value);
+}
+
 /** Canonical connector scopes selected by an org administrator and persisted
  * with the project. Service credentials remain deployment secrets, but their
  * non-secret resource scope has a single source of truth in resources_json. */
@@ -35,7 +43,8 @@ export function configuredJiraProjectKeys(resources: ProjectResources): string[]
 export function hasGithubProjectBinding(resources: ProjectResources): boolean {
   const configured = new Set((resources.github?.repos ?? [])
     .map((repo) => repo.trim().toLowerCase()).filter(Boolean)).size;
-  return configured > 0 && configuredGithubRepos(resources).length === configured;
+  const repos = configuredGithubRepos(resources);
+  return configured > 0 && repos.length === configured && repos.every(isValidGithubRepo);
 }
 
 export function hasJiraProjectBinding(resources: ProjectResources): boolean {

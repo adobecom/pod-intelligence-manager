@@ -6,6 +6,7 @@ import {
   connectorBindingVersion,
   hasGithubProjectBinding,
   hasJiraProjectBinding,
+  isValidGithubRepo,
 } from "../project-resource-bindings.js";
 
 afterEach(() => {
@@ -48,5 +49,14 @@ describe("database-backed project resource bindings", () => {
     expect(configuredJiraProjectKeys(resources)).toEqual([]);
     expect(hasJiraProjectBinding(resources)).toBe(false);
     expect(connectorBindingVersion(resources, "jira")).toBeNull();
+  });
+
+  it("rejects GitHub repo values that are not a plain owner/repo pair", () => {
+    for (const repo of ["adobe/../orgs/x", "adobe/emc?per_page=1", "adobe/emc/issues", "adobe", "../emc", "adobe/.."]) {
+      const resources: ProjectResources = { github: { repos: ["adobe/emc", repo] } };
+      expect(hasGithubProjectBinding(resources)).toBe(false);
+      expect(connectorBindingVersion(resources, "github")).toBeNull();
+    }
+    expect(isValidGithubRepo("adobe/event-libs.js")).toBe(true);
   });
 });
