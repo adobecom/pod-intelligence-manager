@@ -1,29 +1,111 @@
 import type {
   MemoryLesson,
+  MemoryLessonPlane,
   MemoryLessonScope,
+  MemoryLessonStatus,
   MemoryLessonTransition,
 } from "../../services/api";
 
 export const LESSON_REFRESH_INTERVAL_MS = 10_000;
 
+export const LESSON_PLANES: MemoryLessonPlane[] = ["codebase", "harness"];
+export const LESSON_STATUSES: MemoryLessonStatus[] = ["active", "stale", "superseded", "revoked", "expired"];
+
+const PLANE_LABELS: Record<MemoryLessonPlane, string> = {
+  codebase: "Codebase",
+  harness: "Harness",
+  org: "Organization",
+};
+
+const STATUS_LABELS: Record<MemoryLessonStatus, string> = {
+  active: "Active",
+  stale: "Out of date",
+  superseded: "Replaced",
+  revoked: "Revoked",
+  expired: "Expired",
+};
+
+export function planeLabel(plane: MemoryLessonPlane): string {
+  return PLANE_LABELS[plane] ?? plane;
+}
+
+export function statusLabel(status: MemoryLessonStatus): string {
+  return STATUS_LABELS[status] ?? status;
+}
+
 export function scopeLabel(scope: MemoryLessonScope): string {
-  if (scope.type === "repository") return scope.repository_id ?? "(repository missing from registry)";
-  if (scope.type === "harness") return scope.harness_id ?? "(harness id missing)";
-  return "Org-wide";
+  if (scope.type === "repository") return scope.display_slug ?? scope.repository_id ?? "Unknown repository";
+  if (scope.type === "harness") return scope.harness_id ?? "Unknown harness";
+  return "Organization";
 }
 
-export function originLabel(origin: MemoryLesson["origin"]): string {
-  return origin.classification === "fixture_or_local_test"
-    ? "Fixture / local test: not a human-reviewed production lesson"
-    : "No fixture/test marker in stored provenance";
+export function humanizeCode(code: string): string {
+  const words = code.replace(/[_-]+/g, " ").trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : code;
 }
 
-export function transitionSentence(t: MemoryLessonTransition): string {
-  return `${t.to_status} by ${t.actor_id}: ${t.reason_code}`;
+/**
+ * Only says something when a lesson will not be used, so the normal case stays quiet.
+ * Based on stored status and the server-reported planes; an active lesson still passes
+ * the server's trust checks before a run gets it.
+ */
+export function unusedReason(
+  lesson: Pick<MemoryLesson, "plane" | "current_status">,
+  contractPlanes: readonly string[] | null,
+): string | null {
+  if (contractPlanes && !contractPlanes.includes(lesson.plane)) {
+    return `Not used in runs: ${planeLabel(lesson.plane).toLowerCase()} lessons aren't supported`;
+  }
+  if (lesson.current_status !== "active") {
+    return `Not used in runs: ${statusLabel(lesson.current_status).toLowerCase()}`;
+  }
+  return null;
 }
 
-export function transitionMove(t: MemoryLessonTransition): string {
-  return `${t.aggregate_type}: ${t.from_status ?? "(none)"} → ${t.to_status}`;
+export function isTestData(lesson: Pick<MemoryLesson, "origin">): boolean {
+  return lesson.origin.classification === "fixture_or_local_test";
+}
+
+const STATUS_VERBS: Record<string, string> = {
+  received: "Proposed by a run",
+  validating: "Checked",
+  pending_review: "Waiting for review",
+  rejected: "Rejected",
+  active: "Activated",
+  stale: "Marked out of date",
+  superseded: "Replaced by a newer lesson",
+  revoked: "Revoked",
+  expired: "Expired",
+};
+
+export interface HistoryEntry {
+  id: string;
+  sentence: string;
+  note: string;
+  at: string;
+}
+
+/**
+ * Plain-language history. An approval writes the same move twice (candidate and record):
+ * the candidate copy is dropped when the record copy exists. A stored explanation names the
+ * person better than the actor id, which is often a service token, so it wins when present.
+ */
+export function historyEntries(transitions: MemoryLessonTransition[]): HistoryEntry[] {
+  const recordMoves = new Set(
+    transitions.filter((t) => t.aggregate_type === "record").map((t) => `${t.to_status}@${t.committed_at}`),
+  );
+  return transitions
+    .filter((t) => !(t.aggregate_type === "candidate" && recordMoves.has(`${t.to_status}@${t.committed_at}`)))
+    .map((t) => {
+      const verb = STATUS_VERBS[t.to_status] ?? `Moved to ${humanizeCode(t.to_status).toLowerCase()}`;
+      const who = t.actor_type === "system" ? "automatically" : `by ${t.actor_id}`;
+      return {
+        id: t.transition_id,
+        sentence: t.explanation ? verb : `${verb} ${who}`,
+        note: t.explanation || humanizeCode(t.reason_code),
+        at: t.committed_at,
+      };
+    });
 }
 
 export interface LessonText {
@@ -47,35 +129,28 @@ export function compactJson(value: unknown): string | null {
   return JSON.stringify(value, null, 2);
 }
 
-/**
- * Describes v2 retrieval exposure from stored status and the server-reported
- * contract planes only. It does not claim a record was actually retrieved, and
- * active records still pass the server's trust checks before being served.
- */
-export function retrievalNote(
-  lesson: Pick<MemoryLesson, "plane" | "current_status">,
-  contractPlanes: readonly string[] | null,
-): { eligible: boolean; text: string } {
-  if (contractPlanes && !contractPlanes.includes(lesson.plane)) {
-    return { eligible: false, text: `Not served by v2 search: plane "${lesson.plane}" is not in the v2 contract` };
-  }
-  if (lesson.current_status !== "active") {
-    return { eligible: false, text: `Not served by v2 search: status is ${lesson.current_status}` };
-  }
-  return { eligible: true, text: "Status allows v2 search/retrieval (subject to server trust checks)" };
+/** A flat object of plain values reads better as label/value rows than as JSON. */
+export function flatFacts(value: unknown): Array<[string, string]> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (entries.length === 0) return null;
+  if (!entries.every(([, v]) => v === null || ["string", "number", "boolean"].includes(typeof v))) return null;
+  return entries.map(([k, v]) => [humanizeCode(k), String(v)]);
 }
 
-export type BadgeVariant = "positive" | "notice" | "negative" | "neutral" | "informative";
+export interface LessonGroup {
+  label: string;
+  lessons: MemoryLesson[];
+}
 
-export function statusVariant(status: MemoryLesson["current_status"]): BadgeVariant {
-  switch (status) {
-    case "active":
-      return "positive";
-    case "stale":
-      return "notice";
-    case "revoked":
-      return "negative";
-    default:
-      return "neutral";
+/** Groups by repository or harness, keeping the server's newest-first order inside and across groups. */
+export function groupByScope(lessons: MemoryLesson[]): LessonGroup[] {
+  const groups = new Map<string, LessonGroup>();
+  for (const lesson of lessons) {
+    const label = scopeLabel(lesson.scope);
+    const group = groups.get(label) ?? { label, lessons: [] };
+    group.lessons.push(lesson);
+    groups.set(label, group);
   }
+  return [...groups.values()];
 }

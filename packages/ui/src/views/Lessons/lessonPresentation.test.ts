@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { MemoryLessonTransition } from "../../services/api";
+import type { MemoryLesson, MemoryLessonTransition } from "../../services/api";
 import {
   compactJson,
+  flatFacts,
+  groupByScope,
+  historyEntries,
   lessonText,
-  originLabel,
-  retrievalNote,
   scopeLabel,
-  transitionMove,
-  transitionSentence,
+  unusedReason,
 } from "./lessonPresentation";
 
 const revoke: MemoryLessonTransition = {
@@ -17,7 +17,7 @@ const revoke: MemoryLessonTransition = {
   aggregate_id: "mem_seed_66487d15bf39b23f",
   from_status: "active",
   to_status: "revoked",
-  actor_type: "system",
+  actor_type: "reviewer",
   actor_id: "local-operator",
   reason_code: "local_sample_removed",
   explanation: "Local dev sample removed.",
@@ -27,25 +27,48 @@ const revoke: MemoryLessonTransition = {
   committed_at: "2026-11-06T10:21:00.000Z",
 };
 
-test("revocation reads as 'revoked by <actor>: <reason>'", () => {
-  assert.equal(transitionSentence(revoke), "revoked by local-operator: local_sample_removed");
-  assert.equal(transitionMove(revoke), "record: active → revoked");
-  assert.equal(transitionMove({ ...revoke, from_status: null, to_status: "active" }), "record: (none) → active");
+test("history reads as sentences, prefers the stored explanation, and drops the duplicate approval", () => {
+  const approvedAt = "2026-12-07T17:26:21.580Z";
+  const approval = {
+    ...revoke,
+    to_status: "active",
+    actor_id: "svcprnd29076da941092ac",
+    reason_code: "human_review_approved",
+    explanation: "Approved by cisakoglou in the Pinata gateway",
+    committed_at: approvedAt,
+  };
+  const entries = historyEntries([
+    { ...revoke, transition_id: "c1", aggregate_type: "candidate", to_status: "pending_review", actor_type: "system", explanation: "" },
+    { ...approval, transition_id: "c2", aggregate_type: "candidate" },
+    { ...approval, transition_id: "r1", aggregate_type: "record" },
+    { ...revoke, transition_id: "r2", explanation: "" },
+  ]);
+  assert.deepEqual(entries.map((e) => [e.id, e.sentence, e.note]), [
+    ["c1", "Waiting for review automatically", "Local sample removed"],
+    ["r1", "Activated", "Approved by cisakoglou in the Pinata gateway"],
+    ["r2", "Revoked by local-operator", "Local sample removed"],
+  ]);
 });
 
-test("scope labels follow the plane", () => {
+test("scope labels prefer the readable repository slug", () => {
   assert.equal(
     scopeLabel({ type: "repository", repository_id: "github.com/adobecom/milo", display_slug: "adobecom/milo", provider_repository_id: "1" }),
+    "adobecom/milo",
+  );
+  assert.equal(
+    scopeLabel({ type: "repository", repository_id: "github.com/adobecom/milo", display_slug: null, provider_repository_id: null }),
     "github.com/adobecom/milo",
   );
   assert.equal(scopeLabel({ type: "harness", harness_id: "fiesta-code" }), "fiesta-code");
-  assert.equal(scopeLabel({ type: "org" }), "Org-wide");
+  assert.equal(scopeLabel({ type: "org" }), "Organization");
 });
 
-test("fixture/test origin is never labelled as human-reviewed", () => {
-  const fixture = originLabel({ classification: "fixture_or_local_test", markers: ["reason=local_eval_review"] });
-  assert.match(fixture, /not a human-reviewed/);
-  assert.doesNotMatch(originLabel({ classification: "unmarked", markers: [] }), /human-reviewed/);
+test("an active lesson on a served plane says nothing; others say why they are not used", () => {
+  const planes = ["codebase", "harness"];
+  assert.equal(unusedReason({ plane: "harness", current_status: "active" }, planes), null);
+  assert.equal(unusedReason({ plane: "codebase", current_status: "stale" }, planes), "Not used in runs: out of date");
+  assert.match(unusedReason({ plane: "org", current_status: "active" }, planes) ?? "", /organization lessons aren't supported/);
+  assert.equal(unusedReason({ plane: "org", current_status: "active" }, null), null);
 });
 
 test("content text is read from stored JSON without inventing values", () => {
@@ -57,12 +80,16 @@ test("content text is read from stored JSON without inventing values", () => {
   assert.deepEqual(lessonText(null), { summary: null, details: null, rationale: null });
   assert.equal(compactJson({}), null);
   assert.equal(compactJson({ a: 1 }), '{\n  "a": 1\n}');
+  assert.deepEqual(flatFacts({ strength: "reviewed", ref_count: 2 }), [["Strength", "reviewed"], ["Ref count", "2"]]);
+  assert.equal(flatFacts({ paths: ["a"] }), null);
 });
 
-test("retrieval note uses stored status and server-reported planes only", () => {
-  const planes = ["codebase", "harness"];
-  assert.equal(retrievalNote({ plane: "harness", current_status: "active" }, planes).eligible, true);
-  assert.match(retrievalNote({ plane: "codebase", current_status: "revoked" }, planes).text, /status is revoked/);
-  assert.match(retrievalNote({ plane: "org", current_status: "active" }, planes).text, /not in the v2 contract/);
-  assert.equal(retrievalNote({ plane: "org", current_status: "active" }, null).eligible, true);
+test("grouping keeps newest-first order within and across repositories", () => {
+  const lesson = (id: string, slug: string) =>
+    ({ record_id: id, scope: { type: "repository", repository_id: slug, display_slug: slug, provider_repository_id: null } }) as MemoryLesson;
+  const groups = groupByScope([lesson("a", "milo"), lesson("b", "fiesta"), lesson("c", "milo")]);
+  assert.deepEqual(groups.map((g) => [g.label, g.lessons.map((l) => l.record_id)]), [
+    ["milo", ["a", "c"]],
+    ["fiesta", ["b"]],
+  ]);
 });
