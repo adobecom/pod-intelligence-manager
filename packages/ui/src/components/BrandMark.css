@@ -1,0 +1,36 @@
+/* Same ecosystem gradient as the Piñata gateway's `.brand-word`
+   (fiesta apps/gateway/static/v2/styles.css). In light mode each stop is mixed 60% toward
+   the foreground so the word keeps at least 3:1 contrast. */
+.caramelo-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.caramelo-brand__icon {
+  font-size: 28px;
+  line-height: 1;
+}
+
+.caramelo-brand__word {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+  .caramelo-brand__word {
+    --brand-fg: light-dark(#131313, #f2f2f2);
+    --brand-1: light-dark(color-mix(in srgb, #f6a35c 60%, var(--brand-fg)), #f6a35c);
+    --brand-2: light-dark(color-mix(in srgb, #ef6b9b 60%, var(--brand-fg)), #ef6b9b);
+    --brand-3: light-dark(color-mix(in srgb, #a97bf6 60%, var(--brand-fg)), #a97bf6);
+    --brand-4: light-dark(color-mix(in srgb, #6c8cff 60%, var(--brand-fg)), #6c8cff);
+    --brand-5: light-dark(color-mix(in srgb, #5fd3ee 60%, var(--brand-fg)), #5fd3ee);
+    background-image: linear-gradient(90deg, var(--brand-1) 0%, var(--brand-2) 28%,
+      var(--brand-3) 52%, var(--brand-4) 74%, var(--brand-5) 100%);
+    background-repeat: no-repeat;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}

@@ -26,7 +26,7 @@ export function AcceptInvite() {
     acceptInvite(inviteId)
       .then(async () => {
         await refreshMe();
-        navigate("/org", { replace: true });
+        navigate("/", { replace: true });
       })
       .catch((e) => {
         setError(e instanceof Error ? e.message : "Failed to accept invite");
@@ -41,7 +41,7 @@ export function AcceptInvite() {
         <>
           <InlineAlert variant="negative">{error}</InlineAlert>
           <Text>The invite may have already been used or revoked.</Text>
-          <Button variant="secondary" onPress={() => navigate("/org", { replace: true })}>
+          <Button variant="secondary" onPress={() => navigate("/", { replace: true })}>
             Go to dashboard
           </Button>
         </>

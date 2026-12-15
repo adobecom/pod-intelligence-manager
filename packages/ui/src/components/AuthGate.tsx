@@ -10,10 +10,9 @@ import {
 import { style } from "@react-spectrum/s2/style" with { type: "macro" };
 import LockClose from "@react-spectrum/s2/illustrations/gradient/generic2/LockClose";
 import { useAuth } from "../contexts/AuthContext";
+import { BrandMark } from "./BrandMark";
 
 const gateBg = new URL("../assets/gate-bg.png", import.meta.url).href;
-
-const ADOBE_RED = "#e1251b";
 
 const gateCustomLayout = style({
   display: "flex",
@@ -80,7 +79,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       >
         <div className={gateCustomLayout}>
           <Heading slot="title" styles={gateTitle}>
-            <span style={{ color: ADOBE_RED }}>PIM</span>
+            <BrandMark />
           </Heading>
 
           {isLoading || (isAuthenticated && !isApiReady && !authError) ? (

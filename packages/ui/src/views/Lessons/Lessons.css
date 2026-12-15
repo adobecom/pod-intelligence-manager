@@ -1,0 +1,118 @@
+.lessons-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.lessons-layout[data-panel-open="true"] {
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 480px);
+}
+
+.lessons-panel {
+  position: sticky;
+  top: 0;
+  max-height: calc(100vh - 140px);
+  overflow: auto;
+}
+
+@media (max-width: 1100px) {
+  .lessons-layout[data-panel-open="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lessons-panel {
+    position: static;
+    max-height: none;
+    order: -1;
+  }
+}
+
+.lesson-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid light-dark(#e6e6ee, #303030);
+  background: light-dark(#fff, #222);
+  box-shadow: 0 1px 2px light-dark(rgb(20 20 60 / 0.05), rgb(0 0 0 / 0.3));
+  cursor: pointer;
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.lesson-card:hover {
+  border-color: color-mix(in srgb, var(--caramelo-accent) 35%, light-dark(#e6e6ee, #303030));
+  box-shadow: 0 6px 20px light-dark(rgb(60 50 160 / 0.09), rgb(0 0 0 / 0.5));
+}
+
+.lesson-card:focus-visible {
+  outline: 2px solid var(--caramelo-accent);
+  outline-offset: 2px;
+}
+
+.lesson-card[aria-current="true"] {
+  border-color: var(--caramelo-accent);
+  box-shadow: inset 3px 0 0 var(--caramelo-accent);
+}
+
+.lesson-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.lesson-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: light-dark(#8f8f8f, #7a7a7a);
+}
+
+.lesson-dot[data-tone="positive"] {
+  background: light-dark(#0a8a50, #33b273);
+}
+
+.lesson-dot[data-tone="informative"] {
+  background: light-dark(#4b55e0, #7b84ff);
+}
+
+.lesson-dot[data-tone="negative"] {
+  background: light-dark(#d7373f, #f2635f);
+}
+
+.pill-group {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.pill-option {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: light-dark(#5c5c66, #b4b4bf);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.pill-option:hover {
+  color: light-dark(#1f1f29, #f0f0f5);
+  background-color: light-dark(rgb(20 20 60 / 0.05), rgb(255 255 255 / 0.06));
+}
+
+.pill-option[aria-pressed="true"] {
+  color: var(--caramelo-accent);
+  background-color: color-mix(in srgb, var(--caramelo-accent) 11%, transparent);
+}
+
+.pill-option:focus-visible {
+  outline: 2px solid var(--caramelo-accent);
+  outline-offset: 2px;
+}

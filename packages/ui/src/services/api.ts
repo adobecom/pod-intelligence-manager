@@ -789,3 +789,98 @@ export async function submitProjectContextUpdate(
     },
   );
 }
+
+export type MemoryLessonPlane = "codebase" | "harness" | "org";
+export type MemoryLessonStatus = "active" | "stale" | "superseded" | "revoked" | "expired";
+
+export type MemoryLessonScope =
+  | { type: "repository"; repository_id: string | null; display_slug: string | null; provider_repository_id: string | null }
+  | { type: "harness"; harness_id: string | null }
+  | { type: "org" };
+
+export interface MemoryLessonTransition {
+  transition_id: string;
+  aggregate_type: "candidate" | "record";
+  aggregate_id: string;
+  from_status: string | null;
+  to_status: string;
+  actor_type: string;
+  actor_id: string;
+  reason_code: string;
+  explanation: string;
+  decision_refs: unknown;
+  policy_version: string;
+  occurred_at: string;
+  committed_at: string;
+}
+
+export interface MemoryLesson {
+  record_id: string;
+  org_id: string;
+  project_id: string;
+  plane: MemoryLessonPlane;
+  kind: string;
+  subtype: string | null;
+  current_status: MemoryLessonStatus;
+  current_version: number;
+  claim_key: string;
+  prompt_eligible: boolean;
+  scope: MemoryLessonScope;
+  valid_from: string;
+  valid_until: string | null;
+  expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+  version: {
+    record_version: number;
+    recorded_at: string;
+    content_digest: string;
+    content: unknown;
+    applicability: unknown;
+    evidence_summary: unknown;
+    provenance: unknown;
+  } | null;
+  transitions: MemoryLessonTransition[];
+  origin: { classification: "fixture_or_local_test" | "unmarked"; markers: string[] };
+}
+
+export interface MemoryLessonList {
+  org_id: string;
+  project_id: string;
+  lessons: MemoryLesson[];
+  resources: Array<{ plane: "codebase" | "harness"; id: string; label: string }>;
+  truncated: boolean;
+  limit: number;
+}
+
+export interface MemoryLessonFilters {
+  plane?: MemoryLessonPlane;
+  status?: MemoryLessonStatus;
+  resource?: string;
+}
+
+export async function getProjectMemoryLessons(
+  projectId: string,
+  filters: MemoryLessonFilters = {},
+): Promise<MemoryLessonList | null> {
+  const params = new URLSearchParams();
+  if (filters.plane) params.set("plane", filters.plane);
+  if (filters.status) params.set("status", filters.status);
+  if (filters.resource) params.set("resource", filters.resource);
+  const query = params.toString();
+  return fetchJSON<MemoryLessonList | null>(
+    `/api/projects/${encodeURIComponent(projectId)}/memory/lessons${query ? `?${query}` : ""}`,
+  );
+}
+
+export interface MemoryV2ContractInfo {
+  schema_version: string;
+  contract_revision: string;
+  server_build: string;
+  known_planes: string[];
+  planes: Array<{ plane: string; status: string }>;
+}
+
+export async function getMemoryV2ContractInfo(): Promise<MemoryV2ContractInfo | null> {
+  return fetchJSON<MemoryV2ContractInfo | null>("/api/v2/memory/capabilities");
+}

@@ -8,6 +8,10 @@ body {
   overflow: hidden;
 }
 
+:root {
+  --caramelo-accent: light-dark(#6a5af9, #8077fe);
+}
+
 :root,
 body {
   font-family: adobe-clean-spectrum-vf, adobe-clean-variable, adobe-clean, ui-sans-serif, system-ui, sans-serif;
@@ -27,10 +31,74 @@ body {
   border-left: 3px solid transparent;
 }
 
+.nav-link:hover {
+  background-color: color-mix(in srgb, var(--caramelo-accent) 6%, transparent);
+}
+
 .nav-link[data-active="true"] {
-  color: var(--spectrum-accent-content-color-default, var(--spectrum-accent-color-900));
-  background-color: var(--spectrum-accent-background-color-default-alpha, var(--spectrum-accent-color-100));
-  border-left-color: var(--spectrum-accent-content-color-default, var(--spectrum-accent-color-900));
+  color: var(--caramelo-accent);
+  font-weight: 600;
+  background-color: color-mix(in srgb, var(--caramelo-accent) 12%, transparent);
+  border-left-color: var(--caramelo-accent);
+}
+
+.top-nav-link {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  color: light-dark(#5c5c66, #b4b4bf);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.top-nav-link:hover {
+  color: light-dark(#1f1f29, #f0f0f5);
+  background-color: light-dark(rgb(20 20 60 / 0.05), rgb(255 255 255 / 0.06));
+}
+
+.top-nav-link[data-active="true"] {
+  color: var(--caramelo-accent);
+  background-color: color-mix(in srgb, var(--caramelo-accent) 11%, transparent);
+}
+
+.top-nav-link:focus-visible {
+  outline: 2px solid var(--caramelo-accent);
+  outline-offset: 2px;
+}
+
+.caramelo-topbar {
+  background: linear-gradient(90deg, #17162b 0%, #1f1c3f 60%, #262150 100%);
+}
+
+.caramelo-canvas {
+  background: light-dark(#f4f4f8, #141414);
+}
+
+.breadcrumb-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.breadcrumb-link:hover {
+  color: var(--caramelo-accent);
+  text-decoration: underline;
+}
+
+.brand-home {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Thin brand-gradient rule under the top bar; same stops as .caramelo-brand__word. */
+.caramelo-hairline {
+  height: 2px;
+  flex-shrink: 0;
+  opacity: 0.7;
+  background-image: linear-gradient(90deg, #f6a35c 0%, #ef6b9b 28%, #a97bf6 52%, #6c8cff 74%, #5fd3ee 100%);
 }
 
 /* Markdown rendered content — inherits from Spectrum color scheme */
@@ -104,4 +172,9 @@ body {
 
 .network-graph-intro {
   animation: network-graph-intro 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.caramelo-topbar .top-nav-link[data-active="true"] {
+  color: #fff;
+  background-color: rgb(128 119 254 / 0.3);
 }
