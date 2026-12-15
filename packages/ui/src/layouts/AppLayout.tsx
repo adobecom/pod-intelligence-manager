@@ -1,6 +1,6 @@
 import { useEffect, useCallback, useRef, useState } from "react";
-import { Link, Outlet, useNavigate, useParams } from "react-router-dom";
-import { ActionButton, Heading, StatusLight } from "@react-spectrum/s2";
+import { Link, NavLink, Outlet, useLocation, useParams } from "react-router-dom";
+import { Heading, StatusLight } from "@react-spectrum/s2";
 import { style } from "@react-spectrum/s2/style" with { type: "macro" };
 import { useOrgStore } from "../stores/orgStore";
 import { usePodStore } from "../stores/podStore";
@@ -34,7 +34,7 @@ const topBar = style({
   alignItems: "center",
   gap: 16,
   paddingX: 32,
-  paddingY: 16,
+  paddingY: 12,
 });
 
 const appContainer = style({
@@ -50,7 +50,8 @@ const contentArea = style({
 });
 
 export function AppLayout() {
-  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const onProjects = pathname === "/" || pathname.startsWith("/project/");
   const { podId, projectId } = useParams();
   const lastPodReload = useRef(0);
   const lastProjectReload = useRef(0);
@@ -94,7 +95,7 @@ export function AppLayout() {
 
   return (
     <div className={appContainer}>
-      <div className={topBar}>
+      <div className={`${topBar} caramelo-topbar`}>
         <Heading level={3} styles={style({ marginY: 0, whiteSpace: "nowrap", flexShrink: 0 })}>
           <Link to="/" className="brand-home" aria-label="Caramelo home">
             <BrandMark />
@@ -103,18 +104,24 @@ export function AppLayout() {
 
         <OrgSwitcher onCreateOrg={() => setCreateOrgOpen(true)} />
 
+        <nav aria-label="Main" className={style({ display: "flex", gap: 4, alignSelf: "stretch" })}>
+          <NavLink to="/" className="top-nav-link" data-active={onProjects}>
+            Projects
+          </NavLink>
+          <NavLink to="/org/members" className="top-nav-link" data-active={pathname === "/org/members"}>
+            Members
+          </NavLink>
+        </nav>
+
         {podId && <StatusLight variant={wsVariant}>{wsLabel}</StatusLight>}
 
         <div className={style({ flexGrow: 1, display: "flex", justifyContent: "end", gap: 8, alignItems: "center" })}>
-          <ActionButton isQuiet onPress={() => navigate("/org/members")}>
-            Members
-          </ActionButton>
           <UserMenu onSignOut={signOut} />
         </div>
       </div>
       <div className="caramelo-hairline" />
 
-      <div className={contentArea}>
+      <div className={`${contentArea} caramelo-canvas`}>
         <Outlet />
       </div>
 
