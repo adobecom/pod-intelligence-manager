@@ -206,24 +206,17 @@ describe("Slice 1 memory HTTP authorization and retrieval", () => {
 
   it("rejects the 5,000-level prototype-name payload before hashing or persistence", async () => {
     const requestId = `deep-prototype-search-${++requestCounter}`;
-    const request = searchRequest({ requestId }) as unknown as Record<string, unknown>;
-    const root: Record<string, unknown> = {};
-    let cursor = root;
-    for (let depth = 0; depth < 5_000; depth++) {
-      const child: Record<string, unknown> = {};
-      cursor.child = child;
-      cursor = child;
-    }
-    Object.defineProperty(request, "toString", {
-      enumerable: true,
-      value: root,
-    });
+    const request = JSON.stringify(searchRequest({ requestId }));
+    // Build the body as a string: JSON.stringify on a 5,000-level object can
+    // overflow the client stack in CI before the server guard is exercised.
+    const deep = `${'{"child":'.repeat(5_000)}{}${"}".repeat(5_000)}`;
+    const payload = `${request.slice(0, -1)},"toString":${deep}}`;
 
     const response = await context.app.inject({
       method: "POST",
       url: "/api/v1/memory/search",
-      headers: auth(),
-      payload: request,
+      headers: { ...auth(), "content-type": "application/json" },
+      payload,
     });
 
     expect(response.statusCode).toBe(400);

@@ -419,12 +419,9 @@ describe("project source polling", () => {
     process.env.JIRA_BASE_URL = "https://jira.example.com";
     process.env.JIRA_TOKEN = "token";
 
-    const updatedAt = (n: number) => {
-      const minutes = n;
-      const hh = String(Math.floor(minutes / 60)).padStart(2, "0");
-      const mm = String(minutes % 60).padStart(2, "0");
-      return `2026-06-01T${hh}:${mm}:00.000Z`;
-    };
+    // Anchor inside the 90-day Jira lookback floor so the fixture does not age out.
+    const base = Date.now() - 864e5;
+    const updatedAt = (n: number) => new Date(base + n * 60_000).toISOString();
     const issues = Array.from({ length: 550 }, (_, i) => {
       const n = 550 - i;
       return {
