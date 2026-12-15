@@ -8,6 +8,10 @@ body {
   overflow: hidden;
 }
 
+:root {
+  --caramelo-accent: light-dark(#6a5af9, #8077fe);
+}
+
 :root,
 body {
   font-family: adobe-clean-spectrum-vf, adobe-clean-variable, adobe-clean, ui-sans-serif, system-ui, sans-serif;
@@ -27,10 +31,23 @@ body {
   border-left: 3px solid transparent;
 }
 
+.nav-link:hover {
+  background-color: color-mix(in srgb, var(--caramelo-accent) 6%, transparent);
+}
+
 .nav-link[data-active="true"] {
-  color: var(--spectrum-accent-content-color-default, var(--spectrum-accent-color-900));
-  background-color: var(--spectrum-accent-background-color-default-alpha, var(--spectrum-accent-color-100));
-  border-left-color: var(--spectrum-accent-content-color-default, var(--spectrum-accent-color-900));
+  color: var(--caramelo-accent);
+  font-weight: 600;
+  background-color: color-mix(in srgb, var(--caramelo-accent) 12%, transparent);
+  border-left-color: var(--caramelo-accent);
+}
+
+/* Thin brand-gradient rule under the top bar; same stops as .caramelo-brand__word. */
+.caramelo-hairline {
+  height: 2px;
+  flex-shrink: 0;
+  opacity: 0.7;
+  background-image: linear-gradient(90deg, #f6a35c 0%, #ef6b9b 28%, #a97bf6 52%, #6c8cff 74%, #5fd3ee 100%);
 }
 
 /* Markdown rendered content — inherits from Spectrum color scheme */

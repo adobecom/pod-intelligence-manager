@@ -9,7 +9,6 @@ import type {
 export const LESSON_REFRESH_INTERVAL_MS = 10_000;
 
 export const LESSON_PLANES: MemoryLessonPlane[] = ["codebase", "harness"];
-export const LESSON_STATUSES: MemoryLessonStatus[] = ["active", "stale", "superseded", "revoked", "expired"];
 
 const PLANE_LABELS: Record<MemoryLessonPlane, string> = {
   codebase: "Codebase",
@@ -24,6 +23,28 @@ const STATUS_LABELS: Record<MemoryLessonStatus, string> = {
   revoked: "Revoked",
   expired: "Expired",
 };
+
+export type StatusTone = "positive" | "neutral" | "informative" | "negative";
+
+const STATUS_TONES: Record<MemoryLessonStatus, StatusTone> = {
+  active: "positive",
+  stale: "neutral",
+  superseded: "informative",
+  revoked: "negative",
+  expired: "neutral",
+};
+
+export function statusTone(status: MemoryLessonStatus): StatusTone {
+  return STATUS_TONES[status] ?? "neutral";
+}
+
+export type StatusView = "active" | "retired" | "all";
+
+/** "Retired" has no server-side equivalent, so it is applied on the client over an unfiltered list. */
+export function matchesStatusView(lesson: Pick<MemoryLesson, "current_status">, view: StatusView): boolean {
+  if (view === "all") return true;
+  return view === "active" ? lesson.current_status === "active" : lesson.current_status !== "active";
+}
 
 export function planeLabel(plane: MemoryLessonPlane): string {
   return PLANE_LABELS[plane] ?? plane;
@@ -138,19 +159,63 @@ export function flatFacts(value: unknown): Array<[string, string]> | null {
   return entries.map(([k, v]) => [humanizeCode(k), String(v)]);
 }
 
-export interface LessonGroup {
-  label: string;
-  lessons: MemoryLesson[];
+export function matchesSearch(lesson: MemoryLesson, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const text = lessonText(lesson.version?.content);
+  return [text.summary, text.details, text.rationale, scopeLabel(lesson.scope)]
+    .some((field) => field?.toLowerCase().includes(q));
 }
 
-/** Groups by repository or harness, keeping the server's newest-first order inside and across groups. */
+/** Paths a lesson is scoped to, read from its applicability; empty when it applies repository-wide. */
+export function appliesToPaths(applicability: unknown): string[] {
+  if (!applicability || typeof applicability !== "object") return [];
+  const paths = (applicability as Record<string, unknown>).paths;
+  return Array.isArray(paths) ? paths.filter((p): p is string => typeof p === "string") : [];
+}
+
+export function evidenceSummary(evidence: unknown): string | null {
+  if (!evidence || typeof evidence !== "object") return null;
+  const { strength, ref_count: refs } = evidence as Record<string, unknown>;
+  const parts: string[] = [];
+  if (typeof strength === "string") parts.push(humanizeCode(strength));
+  if (typeof refs === "number") parts.push(`${refs} ${refs === 1 ? "source" : "sources"}`);
+  return parts.length ? parts.join(" · ") : null;
+}
+
+export interface LessonEntry {
+  lesson: MemoryLesson;
+  /** Older records with the same summary in the same scope, newest first. */
+  duplicates: MemoryLesson[];
+}
+
+export interface LessonGroup {
+  label: string;
+  entries: LessonEntry[];
+}
+
+/**
+ * Groups by repository or harness, keeping the server's newest-first order inside and across groups.
+ * Records repeating an earlier summary in the same group fold into that entry, so repeated
+ * proposals of one lesson read as one card.
+ */
 export function groupByScope(lessons: MemoryLesson[]): LessonGroup[] {
   const groups = new Map<string, LessonGroup>();
+  const bySummary = new Map<string, LessonEntry>();
   for (const lesson of lessons) {
     const label = scopeLabel(lesson.scope);
-    const group = groups.get(label) ?? { label, lessons: [] };
-    group.lessons.push(lesson);
+    const group = groups.get(label) ?? { label, entries: [] };
     groups.set(label, group);
+    const summary = lessonText(lesson.version?.content).summary;
+    const key = summary ? `${label}\u0000${lesson.current_status}\u0000${summary}` : null;
+    const existing = key ? bySummary.get(key) : undefined;
+    if (existing) {
+      existing.duplicates.push(lesson);
+      continue;
+    }
+    const entry = { lesson, duplicates: [] };
+    group.entries.push(entry);
+    if (key) bySummary.set(key, entry);
   }
   return [...groups.values()];
 }

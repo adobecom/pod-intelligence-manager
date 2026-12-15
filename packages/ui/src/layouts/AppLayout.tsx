@@ -172,6 +172,7 @@ export function AppLayout() {
           <UserMenu onCreateOrg={() => setCreateOrgOpen(true)} onSignOut={signOut} />
         </div>
       </div>
+      <div className="caramelo-hairline" />
 
       <div className={contentArea}>
         <Outlet />

@@ -1,208 +1,143 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import {
-  ActionButton,
   Badge,
   Content,
+  Disclosure,
+  DisclosurePanel,
+  DisclosureTitle,
   Heading,
+  IllustratedMessage,
   InlineAlert,
   Picker,
   PickerItem,
   ProgressCircle,
+  SearchField,
+  SegmentedControl,
+  SegmentedControlItem,
   Text,
 } from "@react-spectrum/s2";
+import Lightbulb from "@react-spectrum/s2/illustrations/gradient/generic1/Lightbulb";
 import { style } from "@react-spectrum/s2/style" with { type: "macro" };
 import { getMemoryV2ContractInfo } from "../../services/api";
 import type {
-  MemoryLesson,
   MemoryV2ContractInfo,
   MemoryLessonFilters,
   MemoryLessonPlane,
-  MemoryLessonStatus,
 } from "../../services/api";
 import { useMemoryLessons } from "../../hooks/useMemoryLessons";
 import { RelativeTime } from "../../components/RelativeTime";
+import { LessonPanel } from "./LessonPanel";
 import {
   LESSON_PLANES,
   LESSON_REFRESH_INTERVAL_MS,
-  LESSON_STATUSES,
-  compactJson,
-  flatFacts,
   groupByScope,
-  historyEntries,
   isTestData,
   lessonText,
+  matchesSearch,
+  matchesStatusView,
   planeLabel,
   statusLabel,
+  statusTone,
   unusedReason,
+  type LessonEntry,
+  type StatusView,
 } from "./lessonPresentation";
+import "./Lessons.css";
 
-const column = style({ display: "flex", flexDirection: "column", gap: 24 });
-const headerRow = style({ display: "flex", alignItems: "start", justifyContent: "space-between", gap: 12 });
-const filterRow = style({ display: "flex", gap: 12, alignItems: "end", flexWrap: "wrap" });
-const groupColumn = style({ display: "flex", flexDirection: "column", gap: 12 });
-const card = style({
-  backgroundColor: "layer-1",
-  padding: 16,
-  borderRadius: "default",
-  borderWidth: 1,
-  borderStyle: "solid",
-  borderColor: "gray-200",
-  display: "flex",
-  flexDirection: "column",
-  gap: 8,
-});
-const titleRow = style({ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" });
-const badgeRow = style({ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" });
-const subdued = style({ color: "neutral-subdued", font: "detail" });
-const body = style({ font: "body" });
-const code = style({ fontFamily: "code", font: "code-sm" });
-const sectionLabel = style({ font: "title-sm", marginTop: 8 });
-const detailsBody = style({ display: "flex", flexDirection: "column", gap: 8, paddingTop: 8 });
-const factGrid = style({ display: "grid", gridTemplateColumns: "auto 1fr", columnGap: 16, rowGap: 4 });
+const page = style({ display: "flex", flexDirection: "column", gap: 20, maxWidth: 1400 });
+const controls = style({ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" });
+const list = style({ display: "flex", flexDirection: "column", gap: 28 });
+const group = style({ display: "flex", flexDirection: "column", gap: 8 });
+const titleRow = style({ display: "flex", gap: 8, alignItems: "center" });
+const meta = style({ font: "detail", color: "neutral-subdued" });
 
-const preStyle = { whiteSpace: "pre-wrap", margin: 0, overflowX: "auto" } as const;
-
-function Json({ label, value }: { label: string; value: unknown }) {
-  const facts = flatFacts(value);
-  if (facts) {
-    return (
-      <div>
-        <div className={sectionLabel}>{label}</div>
-        <div className={factGrid}>
-          {facts.map(([k, v]) => <Fact key={k} label={k} value={v} />)}
-        </div>
-      </div>
-    );
-  }
-  const json = compactJson(value);
-  if (!json) return null;
-  return (
-    <div>
-      <div className={sectionLabel}>{label}</div>
-      <pre className={code} style={preStyle}>{json}</pre>
-    </div>
-  );
-}
-
-function Fact({ label, value }: { label: string; value: string | number | null | undefined }) {
-  if (value === null || value === undefined || value === "") return null;
-  return (
-    <>
-      <span className={subdued}>{label}</span>
-      <span className={code}>{String(value)}</span>
-    </>
-  );
-}
-
-function LessonDetails({ lesson }: { lesson: MemoryLesson }) {
-  const history = historyEntries(lesson.transitions);
-  return (
-    <details>
-      <summary className={subdued}>Show details</summary>
-      <div className={detailsBody}>
-        <Json label="Evidence" value={lesson.version?.evidence_summary} />
-        <div>
-          <div className={sectionLabel}>History</div>
-          {history.length === 0 ? (
-            <span className={subdued}>No history recorded.</span>
-          ) : (
-            history.map((h) => (
-              <div key={h.id} data-testid="memory-lesson-transition">
-                <span className={body}>{h.sentence}</span>
-                <span className={subdued}>
-                  {" · "}<RelativeTime timestamp={h.at} />
-                  {" · "}{h.note}
-                </span>
-              </div>
-            ))
-          )}
-        </div>
-        <div>
-          <div className={sectionLabel}>Technical details</div>
-          <div className={factGrid}>
-            <Fact label="Lesson ID" value={lesson.record_id} />
-            <Fact label="Version" value={lesson.current_version} />
-            <Fact label="Kind" value={lesson.subtype ? `${lesson.kind} / ${lesson.subtype}` : lesson.kind} />
-            <Fact label="Status" value={lesson.current_status} />
-            <Fact label="Org" value={lesson.org_id} />
-            <Fact label="Project" value={lesson.project_id} />
-            <Fact label="Updated" value={lesson.updated_at} />
-            {isTestData(lesson) && <Fact label="Test markers" value={lesson.origin.markers.join(", ")} />}
-          </div>
-          {!lesson.version && (
-            <span className={subdued}>Version {lesson.current_version} has no stored content.</span>
-          )}
-        </div>
-        <Json label="Applies when" value={lesson.version?.applicability} />
-        <Json label="Provenance" value={lesson.version?.provenance} />
-        <Json label="Stored content" value={lesson.version?.content} />
-      </div>
-    </details>
-  );
-}
-
-function LessonCard({ lesson, contractPlanes }: { lesson: MemoryLesson; contractPlanes: string[] | null }) {
+function LessonCard({
+  entry,
+  contractPlanes,
+  selected,
+  onSelect,
+}: {
+  entry: LessonEntry;
+  contractPlanes: string[] | null;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const { lesson, duplicates } = entry;
   const text = lessonText(lesson.version?.content);
   const unused = unusedReason(lesson, contractPlanes);
-  const testData = isTestData(lesson);
+  const status = lesson.current_status;
   return (
-    <article className={card} data-testid="memory-lesson" data-record-id={lesson.record_id}>
+    <article
+      className="lesson-card"
+      role="button"
+      tabIndex={0}
+      aria-current={selected}
+      onClick={onSelect}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onSelect();
+        }
+      }}
+      data-testid="memory-lesson"
+      data-record-id={lesson.record_id}
+    >
       <div className={titleRow}>
-        <Text styles={style({ font: "title" })}>{text.summary ?? "Untitled lesson"}</Text>
-        {(unused || testData) && (
-          <div className={badgeRow}>
-            {unused && <Badge variant="neutral">{unused}</Badge>}
-            {testData && <Badge variant="notice">Test data</Badge>}
-          </div>
+        <span className="lesson-dot" data-tone={statusTone(status)} title={statusLabel(status)} />
+        <span className={`lesson-clamp ${style({ font: "title-sm", flexGrow: 1 })}`}>
+          {text.summary ?? "Untitled lesson"}
+        </span>
+        {duplicates.length > 0 && (
+          <Badge variant="neutral" size="S">×{duplicates.length + 1}</Badge>
         )}
+        {isTestData(lesson) && <Badge variant="neutral" size="S">Test</Badge>}
       </div>
-      <span className={subdued}>
-        {planeLabel(lesson.plane)}
-        {" · "}updated <RelativeTime timestamp={lesson.updated_at} />
-      </span>
-      {text.details && <Text UNSAFE_style={{ display: "block", whiteSpace: "pre-wrap" }}>{text.details}</Text>}
-      {text.rationale && (
-        <Text UNSAFE_style={{ display: "block", whiteSpace: "pre-wrap" }}>
-          <span className={subdued}>Why: </span>{text.rationale}
-        </Text>
+      {(text.rationale ?? text.details) && (
+        <span className={`lesson-clamp ${style({ font: "body-sm", color: "neutral-subdued" })}`}>
+          {text.rationale ?? text.details}
+        </span>
       )}
-      <LessonDetails lesson={lesson} />
+      <span className={meta}>
+        {planeLabel(lesson.plane)} · <RelativeTime timestamp={lesson.updated_at} />
+        {status !== "active" && <> · {statusLabel(status)}</>}
+        {status === "active" && unused && <> · {unused}</>}
+      </span>
     </article>
   );
 }
 
 function ServerInfo({ contract, error }: { contract: MemoryV2ContractInfo | null; error: string | null }) {
   return (
-    <details>
-      <summary className={subdued}>Memory service details</summary>
-      <div className={detailsBody}>
-        {contract ? (
-          <div className={factGrid}>
-            <Fact label="Schema" value={contract.schema_version} />
-            <Fact label="Contract revision" value={contract.contract_revision} />
-            <Fact label="Server build" value={contract.server_build} />
-            <Fact label="Planes" value={contract.planes.map((p) => `${p.plane} (${p.status})`).join(", ")} />
-          </div>
-        ) : (
-          <span className={subdued}>{error ? `Unavailable (${error}).` : "Loading..."}</span>
-        )}
-      </div>
-    </details>
+    <Disclosure isQuiet size="S">
+      <DisclosureTitle>Memory service</DisclosureTitle>
+      <DisclosurePanel>
+        <span className={meta}>
+          {contract
+            ? `Schema ${contract.schema_version} · contract ${contract.contract_revision} · build ${contract.server_build} · planes ${contract.planes.map((p) => `${p.plane} (${p.status})`).join(", ")}`
+            : error
+              ? `Unavailable (${error}).`
+              : "Loading..."}
+        </span>
+      </DisclosurePanel>
+    </Disclosure>
   );
 }
 
 export function Lessons() {
   const { projectId } = useParams<{ projectId: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedId = searchParams.get("lesson");
   const [plane, setPlane] = useState("all");
-  const [status, setStatus] = useState<string>("active");
+  const [statusView, setStatusView] = useState<StatusView>("active");
   const [resource, setResource] = useState("all");
+  const [query, setQuery] = useState("");
   const filters: MemoryLessonFilters = {
     ...(plane !== "all" ? { plane: plane as MemoryLessonPlane } : {}),
-    ...(status !== "all" ? { status: status as MemoryLessonStatus } : {}),
+    ...(statusView === "active" ? { status: "active" as const } : {}),
     ...(resource !== "all" ? { resource } : {}),
   };
-  const { data, error, loading, refresh } = useMemoryLessons(projectId, filters, LESSON_REFRESH_INTERVAL_MS);
+  const { data, error, loading } = useMemoryLessons(projectId, filters, LESSON_REFRESH_INTERVAL_MS);
   const [contract, setContract] = useState<MemoryV2ContractInfo | null>(null);
   const [contractError, setContractError] = useState<string | null>(null);
   useEffect(() => {
@@ -221,41 +156,75 @@ export function Lessons() {
     };
   }, []);
   const contractPlanes = contract?.known_planes ?? null;
-  const lessons = data?.lessons ?? [];
   const resources = data?.resources ?? [];
+  const lessons = (data?.lessons ?? []).filter(
+    (l) => matchesStatusView(l, statusView) && matchesSearch(l, query),
+  );
   const groups = groupByScope(lessons);
+  const entryCount = groups.reduce((n, g) => n + g.entries.length, 0);
+  const selected = groups
+    .flatMap((g) => g.entries)
+    .find((e) => e.lesson.record_id === selectedId || e.duplicates.some((d) => d.record_id === selectedId));
+  const filtered = statusView !== "active" || plane !== "all" || resource !== "all" || query.trim() !== "";
+
+  const select = (id: string | null) =>
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (id) next.set("lesson", id);
+        else next.delete("lesson");
+        return next;
+      },
+      { replace: true },
+    );
 
   return (
-    <div className={column}>
-      <div className={headerRow}>
-        <div>
-          <Heading level={2} styles={style({ marginY: 0 })}>Lessons</Heading>
-          <Text styles={style({ color: "neutral-subdued" })}>
-            What Piñata has learned from past runs. Active lessons can be given to later runs in the same repository.
-          </Text>
-        </div>
-        <ActionButton onPress={refresh}>Refresh</ActionButton>
+    <div className={page}>
+      <div>
+        <Heading level={2} styles={style({ marginY: 0 })}>
+          Lessons{" "}
+          {data && (
+            <span className={style({ font: "title", color: "neutral-subdued", fontWeight: "normal" })}>
+              {entryCount}
+            </span>
+          )}
+        </Heading>
+        <Text styles={style({ color: "neutral-subdued", font: "body-sm" })}>
+          What Piñata learned from past runs. Active lessons are given to later runs in the same repository.
+        </Text>
       </div>
 
-      <div className={filterRow}>
-        <Picker label="Repository" selectedKey={resource} onSelectionChange={(k) => setResource(String(k))}>
-          {[
-            <PickerItem key="all" id="all">All repositories</PickerItem>,
-            ...resources.map((r) => <PickerItem key={`${r.plane}:${r.id}`} id={r.id}>{r.label}</PickerItem>),
-          ]}
-        </Picker>
-        <Picker label="Status" selectedKey={status} onSelectionChange={(k) => setStatus(String(k))}>
-          {[
-            <PickerItem key="all" id="all">Any status</PickerItem>,
-            ...LESSON_STATUSES.map((s) => <PickerItem key={s} id={s}>{statusLabel(s)}</PickerItem>),
-          ]}
-        </Picker>
-        <Picker label="Type" selectedKey={plane} onSelectionChange={(k) => setPlane(String(k))}>
+      <div className={controls}>
+        <SearchField
+          aria-label="Search lessons"
+          placeholder="Search lessons"
+          value={query}
+          onChange={setQuery}
+          styles={style({ width: 256 })}
+        />
+        <SegmentedControl
+          aria-label="Status"
+          selectedKey={statusView}
+          onSelectionChange={(k) => setStatusView(String(k) as StatusView)}
+        >
+          <SegmentedControlItem id="active">Active</SegmentedControlItem>
+          <SegmentedControlItem id="retired">Retired</SegmentedControlItem>
+          <SegmentedControlItem id="all">All</SegmentedControlItem>
+        </SegmentedControl>
+        <Picker aria-label="Type" selectedKey={plane} onSelectionChange={(k) => setPlane(String(k))} styles={style({ width: 160 })}>
           {[
             <PickerItem key="all" id="all">All types</PickerItem>,
             ...LESSON_PLANES.map((p) => <PickerItem key={p} id={p}>{planeLabel(p)}</PickerItem>),
           ]}
         </Picker>
+        {resources.length > 1 && (
+          <Picker aria-label="Repository" selectedKey={resource} onSelectionChange={(k) => setResource(String(k))} styles={style({ width: 224 })}>
+            {[
+              <PickerItem key="all" id="all">All repositories</PickerItem>,
+              ...resources.map((r) => <PickerItem key={`${r.plane}:${r.id}`} id={r.id}>{r.label}</PickerItem>),
+            ]}
+          </Picker>
+        )}
       </div>
 
       {error && (
@@ -268,25 +237,50 @@ export function Lessons() {
           <Content>Showing the {data.limit} most recently updated lessons. Narrow the filters to see others.</Content>
         </InlineAlert>
       )}
+
       {loading && !data ? (
         <ProgressCircle aria-label="Loading lessons..." isIndeterminate />
-      ) : lessons.length === 0 && !error ? (
-        <Text styles={style({ color: "neutral-subdued" })}>
-          {status === "active" && plane === "all" && resource === "all"
-            ? "No active lessons yet. Lessons appear here after a run proposes one and it is approved."
-            : "No lessons match these filters."}
-        </Text>
+      ) : entryCount === 0 && !error ? (
+        <IllustratedMessage>
+          <Lightbulb />
+          <Heading>{filtered ? "No matching lessons" : "No lessons yet"}</Heading>
+          <Content>
+            {filtered
+              ? "Try another search or status."
+              : "Lessons appear here after a run proposes one and a person approves it."}
+          </Content>
+        </IllustratedMessage>
       ) : (
-        groups.map((group) => (
-          <section key={group.label} className={groupColumn}>
-            <Heading level={3} styles={style({ marginY: 0 })}>
-              {group.label} <span className={subdued}>({group.lessons.length})</span>
-            </Heading>
-            {group.lessons.map((lesson) => (
-              <LessonCard key={lesson.record_id} lesson={lesson} contractPlanes={contractPlanes} />
+        <div className="lessons-layout" data-panel-open={selected ? "true" : "false"}>
+          <div className={list}>
+            {groups.map((g) => (
+              <section key={g.label} className={group}>
+                <Heading level={3} styles={style({ marginY: 0, font: "title-sm" })}>
+                  {g.label} <span className={meta}>{g.entries.length}</span>
+                </Heading>
+                {g.entries.map((entry) => (
+                  <LessonCard
+                    key={entry.lesson.record_id}
+                    entry={entry}
+                    contractPlanes={contractPlanes}
+                    selected={entry === selected}
+                    onSelect={() => select(entry === selected ? null : entry.lesson.record_id)}
+                  />
+                ))}
+              </section>
             ))}
-          </section>
-        ))
+          </div>
+          {selected && (
+            <div className="lessons-panel">
+              <LessonPanel
+                lesson={selected.lesson}
+                duplicates={selected.duplicates}
+                contractPlanes={contractPlanes}
+                onClose={() => select(null)}
+              />
+            </div>
+          )}
+        </div>
       )}
 
       <ServerInfo contract={contract} error={contractError} />

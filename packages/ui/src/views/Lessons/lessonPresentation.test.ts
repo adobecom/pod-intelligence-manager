@@ -2,11 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { MemoryLesson, MemoryLessonTransition } from "../../services/api";
 import {
+  appliesToPaths,
   compactJson,
+  evidenceSummary,
   flatFacts,
   groupByScope,
   historyEntries,
   lessonText,
+  matchesSearch,
+  matchesStatusView,
   scopeLabel,
   unusedReason,
 } from "./lessonPresentation";
@@ -84,12 +88,42 @@ test("content text is read from stored JSON without inventing values", () => {
   assert.equal(flatFacts({ paths: ["a"] }), null);
 });
 
-test("grouping keeps newest-first order within and across repositories", () => {
-  const lesson = (id: string, slug: string) =>
-    ({ record_id: id, scope: { type: "repository", repository_id: slug, display_slug: slug, provider_repository_id: null } }) as MemoryLesson;
-  const groups = groupByScope([lesson("a", "milo"), lesson("b", "fiesta"), lesson("c", "milo")]);
-  assert.deepEqual(groups.map((g) => [g.label, g.lessons.map((l) => l.record_id)]), [
-    ["milo", ["a", "c"]],
-    ["fiesta", ["b"]],
+test("grouping keeps newest-first order and folds repeated summaries into one entry", () => {
+  const lesson = (id: string, slug: string, summary: string, status = "active") =>
+    ({
+      record_id: id,
+      current_status: status,
+      scope: { type: "repository", repository_id: slug, display_slug: slug, provider_repository_id: null },
+      version: { content: { summary } },
+    }) as unknown as MemoryLesson;
+  const groups = groupByScope([
+    lesson("a", "milo", "Run lint"),
+    lesson("b", "fiesta", "Run lint"),
+    lesson("c", "milo", "Run lint"),
+    lesson("d", "milo", "Run lint", "revoked"),
+    lesson("e", "milo", "Ship css"),
   ]);
+  assert.deepEqual(
+    groups.map((g) => [g.label, g.entries.map((e) => [e.lesson.record_id, e.duplicates.map((d) => d.record_id)])]),
+    [
+      ["milo", [["a", ["c"]], ["d", []], ["e", []]]],
+      ["fiesta", [["b", []]]],
+    ],
+  );
+});
+
+test("status views, search, applies-to paths and evidence read without inventing values", () => {
+  assert.equal(matchesStatusView({ current_status: "stale" }, "retired"), true);
+  assert.equal(matchesStatusView({ current_status: "active" }, "retired"), false);
+  const milo = {
+    scope: { type: "repository", repository_id: "m", display_slug: "adobecom/milo", provider_repository_id: null },
+    version: { content: { summary: "Ship CSS", details: null, rationale: "Gate fails" } },
+  } as unknown as MemoryLesson;
+  assert.equal(matchesSearch(milo, " gate "), true);
+  assert.equal(matchesSearch(milo, "MILO"), true);
+  assert.equal(matchesSearch(milo, "harness"), false);
+  assert.deepEqual(appliesToPaths({ paths: ["a.js", 3] }), ["a.js"]);
+  assert.deepEqual(appliesToPaths(null), []);
+  assert.equal(evidenceSummary({ strength: "reviewed", ref_count: 1 }), "Reviewed · 1 source");
+  assert.equal(evidenceSummary({}), null);
 });
