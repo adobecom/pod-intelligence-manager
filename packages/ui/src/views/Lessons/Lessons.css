@@ -34,15 +34,16 @@
   gap: 4px;
   padding: 12px 16px;
   border-radius: 12px;
-  border: 1px solid light-dark(#e1e1e1, #303030);
+  border: 1px solid light-dark(#e6e6ee, #303030);
   background: light-dark(#fff, #222);
+  box-shadow: 0 1px 2px light-dark(rgb(20 20 60 / 0.05), rgb(0 0 0 / 0.3));
   cursor: pointer;
   transition: box-shadow 0.15s ease, border-color 0.15s ease;
 }
 
 .lesson-card:hover {
-  border-color: light-dark(#c8c8c8, #444);
-  box-shadow: 0 2px 10px light-dark(rgb(0 0 0 / 0.07), rgb(0 0 0 / 0.45));
+  border-color: color-mix(in srgb, var(--caramelo-accent) 35%, light-dark(#e6e6ee, #303030));
+  box-shadow: 0 6px 20px light-dark(rgb(60 50 160 / 0.09), rgb(0 0 0 / 0.5));
 }
 
 .lesson-card:focus-visible {

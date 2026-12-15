@@ -43,31 +43,36 @@ body {
 }
 
 .top-nav-link {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  padding: 0 12px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
   font-size: 14px;
   font-weight: 600;
   text-decoration: none;
-  color: var(--spectrum-neutral-subdued-content-color-default, var(--spectrum-gray-700));
-  border-bottom: 2px solid transparent;
-  margin-bottom: -12px;
-  padding-bottom: 12px;
-  padding-top: 12px;
-  margin-top: -12px;
+  color: light-dark(#5c5c66, #b4b4bf);
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .top-nav-link:hover {
-  color: var(--spectrum-neutral-content-color-default, var(--spectrum-gray-900));
+  color: light-dark(#1f1f29, #f0f0f5);
+  background-color: light-dark(rgb(20 20 60 / 0.05), rgb(255 255 255 / 0.06));
 }
 
 .top-nav-link[data-active="true"] {
   color: var(--caramelo-accent);
-  border-bottom-color: var(--caramelo-accent);
+  background-color: color-mix(in srgb, var(--caramelo-accent) 11%, transparent);
+}
+
+.top-nav-link:focus-visible {
+  outline: 2px solid var(--caramelo-accent);
+  outline-offset: 2px;
 }
 
 .caramelo-topbar {
   background: light-dark(#fff, #1d1d1d);
+  box-shadow: 0 1px 0 light-dark(rgb(20 20 60 / 0.06), rgb(255 255 255 / 0.04));
 }
 
 .caramelo-canvas {

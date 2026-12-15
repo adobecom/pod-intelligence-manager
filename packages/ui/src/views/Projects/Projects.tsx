@@ -111,7 +111,7 @@ function CreateProjectDialog() {
 
   return (
     <DialogTrigger>
-      <Button variant="accent">New project</Button>
+      <Button variant="primary">New project</Button>
       <Dialog>
         {({ close }) => (
           <>
@@ -130,7 +130,7 @@ function CreateProjectDialog() {
             </Content>
             <ButtonGroup>
               <Button variant="secondary" onPress={close}>Cancel</Button>
-              <Button variant="accent" isPending={pending} isDisabled={!name.trim()} onPress={() => submit(close)}>
+              <Button variant="primary" isPending={pending} isDisabled={!name.trim()} onPress={() => submit(close)}>
                 Create
               </Button>
             </ButtonGroup>

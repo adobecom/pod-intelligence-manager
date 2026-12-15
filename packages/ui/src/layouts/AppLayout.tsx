@@ -104,7 +104,7 @@ export function AppLayout() {
 
         <OrgSwitcher onCreateOrg={() => setCreateOrgOpen(true)} />
 
-        <nav aria-label="Main" className={style({ display: "flex", gap: 4, alignSelf: "stretch" })}>
+        <nav aria-label="Main" className={style({ display: "flex", gap: 4, alignItems: "center" })}>
           <NavLink to="/" className="top-nav-link" data-active={onProjects}>
             Projects
           </NavLink>

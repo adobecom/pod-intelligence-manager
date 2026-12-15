@@ -89,9 +89,9 @@ function LessonCard({
           {text.summary ?? "Untitled lesson"}
         </span>
         {duplicates.length > 0 && (
-          <Badge variant="neutral" size="S">×{duplicates.length + 1}</Badge>
+          <Badge variant="neutral" fillStyle="subtle" size="S">×{duplicates.length + 1}</Badge>
         )}
-        {isTestData(lesson) && <Badge variant="neutral" size="S">Test</Badge>}
+        {isTestData(lesson) && <Badge variant="neutral" fillStyle="subtle" size="S">Test</Badge>}
       </div>
       {(text.rationale ?? text.details) && (
         <span className={`lesson-clamp ${style({ font: "body-sm", color: "neutral-subdued" })}`}>

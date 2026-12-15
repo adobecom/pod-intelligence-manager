@@ -166,7 +166,7 @@ export function MemberManagement() {
               <PickerItem id="member">Member</PickerItem>
               <PickerItem id="admin">Admin</PickerItem>
             </Picker>
-            <Button variant="accent" onPress={submitInvite} isDisabled={inviteBusy}>
+            <Button variant="primary" onPress={submitInvite} isDisabled={inviteBusy}>
               {inviteBusy ? "Sending…" : "Send invite"}
             </Button>
           </div>

@@ -12,6 +12,7 @@ export function OrgSwitcher({ onCreateOrg }: { onCreateOrg: () => void }) {
     <Picker
       label="Organization"
       labelPosition="side"
+      isQuiet
       selectedKey={currentOrg?.slug ?? null}
       onSelectionChange={(key) => {
         const slug = String(key);
