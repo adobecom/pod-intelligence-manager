@@ -42,6 +42,21 @@ body {
   border-left-color: var(--caramelo-accent);
 }
 
+.breadcrumb-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.breadcrumb-link:hover {
+  color: var(--caramelo-accent);
+  text-decoration: underline;
+}
+
+.brand-home {
+  color: inherit;
+  text-decoration: none;
+}
+
 /* Thin brand-gradient rule under the top bar; same stops as .caramelo-brand__word. */
 .caramelo-hairline {
   height: 2px;

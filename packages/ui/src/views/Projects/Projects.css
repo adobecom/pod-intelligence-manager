@@ -1,0 +1,36 @@
+.project-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.project-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 120px;
+  padding: 20px;
+  border-radius: 14px;
+  border: 1px solid light-dark(#e1e1e1, #303030);
+  background: light-dark(#fff, #222);
+  cursor: pointer;
+  transition: box-shadow 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.project-card:hover {
+  border-color: var(--caramelo-accent);
+  box-shadow: 0 4px 16px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.5));
+  transform: translateY(-1px);
+}
+
+.project-card:focus-visible {
+  outline: 2px solid var(--caramelo-accent);
+  outline-offset: 2px;
+}
+
+.project-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

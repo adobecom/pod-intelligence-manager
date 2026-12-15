@@ -1,30 +1,19 @@
-import {
-  ActionButton,
-  MenuTrigger,
-  Menu,
-  MenuItem,
-  MenuSection,
-  Header,
-  Text,
-} from "@react-spectrum/s2";
+import { useNavigate } from "react-router-dom";
+import { ActionButton, MenuTrigger, Menu, MenuItem, MenuSection, Text } from "@react-spectrum/s2";
 import Leave from "@react-spectrum/s2/icons/Leave";
-import UserGroup from "@react-spectrum/s2/icons/UserGroup";
-import Checkmark from "@react-spectrum/s2/icons/Checkmark";
-import Add from "@react-spectrum/s2/icons/Add";
 import Contrast from "@react-spectrum/s2/icons/Contrast";
+import ViewGrid from "@react-spectrum/s2/icons/ViewGrid";
 import { useAuth } from "../contexts/AuthContext";
-import { useOrg } from "../contexts/OrgContext";
 import { useColorScheme } from "../contexts/ColorSchemeContext";
 
 interface UserMenuProps {
-  onCreateOrg: () => void;
   onSignOut: () => void;
 }
 
-export function UserMenu({ onCreateOrg, onSignOut }: UserMenuProps) {
+export function UserMenu({ onSignOut }: UserMenuProps) {
   const { user } = useAuth();
-  const { orgs, currentOrg, setCurrentOrg } = useOrg();
   const { scheme, toggle: toggleScheme } = useColorScheme();
+  const navigate = useNavigate();
 
   const displayName = user?.display_name ?? user?.email ?? "";
 
@@ -34,10 +23,8 @@ export function UserMenu({ onCreateOrg, onSignOut }: UserMenuProps) {
       onSignOut();
     } else if (k === "scheme") {
       toggleScheme();
-    } else if (k === "neworg") {
-      onCreateOrg();
-    } else if (k.startsWith("org_")) {
-      setCurrentOrg(k.replace("org_", ""));
+    } else if (k === "classic") {
+      navigate("/org");
     }
   };
 
@@ -48,26 +35,15 @@ export function UserMenu({ onCreateOrg, onSignOut }: UserMenuProps) {
       </ActionButton>
 
       <Menu onAction={handleAction} UNSAFE_style={{ minWidth: 220 }}>
-        {orgs.length > 0 && (
-          <MenuSection>
-            <Header>Organization</Header>
-            {orgs.map((o) => (
-              <MenuItem key={`org_${o.slug}`} id={`org_${o.slug}`} textValue={o.name}>
-                {currentOrg?.slug === o.slug ? <Checkmark /> : <UserGroup />}
-                <Text slot="label">{o.name}</Text>
-              </MenuItem>
-            ))}
-          </MenuSection>
-        )}
-
         <MenuSection aria-label="Actions">
           <MenuItem id="scheme" textValue={scheme === "light" ? "Dark theme" : "Light theme"}>
             <Contrast />
             <Text slot="label">{scheme === "light" ? "Dark theme" : "Light theme"}</Text>
           </MenuItem>
-          <MenuItem id="neworg" textValue="New org">
-            <Add />
-            <Text slot="label">New org</Text>
+          <MenuItem id="classic" textValue="Classic dashboard">
+            <ViewGrid />
+            <Text slot="label">Classic dashboard</Text>
+            <Text slot="description">Pods, knowledge graph and org settings</Text>
           </MenuItem>
           <MenuItem id="signout" textValue="Sign out">
             <Leave />
