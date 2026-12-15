@@ -10,8 +10,7 @@ export function OrgSwitcher({ onCreateOrg }: { onCreateOrg: () => void }) {
   if (orgs.length === 0) return null;
   return (
     <Picker
-      label="Organization"
-      labelPosition="side"
+      aria-label="Organization"
       isQuiet
       selectedKey={currentOrg?.slug ?? null}
       onSelectionChange={(key) => {

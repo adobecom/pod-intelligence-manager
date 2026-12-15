@@ -13,8 +13,6 @@ import {
   PickerItem,
   ProgressCircle,
   SearchField,
-  SegmentedControl,
-  SegmentedControlItem,
   Text,
 } from "@react-spectrum/s2";
 import Lightbulb from "@react-spectrum/s2/illustrations/gradient/generic1/Lightbulb";
@@ -45,6 +43,11 @@ import {
 } from "./lessonPresentation";
 import "./Lessons.css";
 
+const STATUS_VIEWS: [StatusView, string][] = [
+  ["active", "Active"],
+  ["retired", "Retired"],
+  ["all", "All"],
+];
 const page = style({ display: "flex", flexDirection: "column", gap: 20, maxWidth: 1400 });
 const controls = style({ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" });
 const list = style({ display: "flex", flexDirection: "column", gap: 28 });
@@ -202,23 +205,27 @@ export function Lessons() {
           onChange={setQuery}
           styles={style({ width: 256 })}
         />
-        <SegmentedControl
-          aria-label="Status"
-          selectedKey={statusView}
-          onSelectionChange={(k) => setStatusView(String(k) as StatusView)}
-        >
-          <SegmentedControlItem id="active">Active</SegmentedControlItem>
-          <SegmentedControlItem id="retired">Retired</SegmentedControlItem>
-          <SegmentedControlItem id="all">All</SegmentedControlItem>
-        </SegmentedControl>
-        <Picker aria-label="Type" selectedKey={plane} onSelectionChange={(k) => setPlane(String(k))} styles={style({ width: 160 })}>
+        <div role="group" aria-label="Status" className="pill-group">
+          {STATUS_VIEWS.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className="pill-option"
+              aria-pressed={statusView === id}
+              onClick={() => setStatusView(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <Picker isQuiet aria-label="Type" selectedKey={plane} onSelectionChange={(k) => setPlane(String(k))}>
           {[
             <PickerItem key="all" id="all">All types</PickerItem>,
             ...LESSON_PLANES.map((p) => <PickerItem key={p} id={p}>{planeLabel(p)}</PickerItem>),
           ]}
         </Picker>
         {resources.length > 1 && (
-          <Picker aria-label="Repository" selectedKey={resource} onSelectionChange={(k) => setResource(String(k))} styles={style({ width: 224 })}>
+          <Picker isQuiet aria-label="Repository" selectedKey={resource} onSelectionChange={(k) => setResource(String(k))}>
             {[
               <PickerItem key="all" id="all">All repositories</PickerItem>,
               ...resources.map((r) => <PickerItem key={`${r.plane}:${r.id}`} id={r.id}>{r.label}</PickerItem>),

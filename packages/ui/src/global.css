@@ -71,8 +71,7 @@ body {
 }
 
 .caramelo-topbar {
-  background: light-dark(#fff, #1d1d1d);
-  box-shadow: 0 1px 0 light-dark(rgb(20 20 60 / 0.06), rgb(255 255 255 / 0.04));
+  background: linear-gradient(90deg, #17162b 0%, #1f1c3f 60%, #262150 100%);
 }
 
 .caramelo-canvas {
@@ -173,4 +172,9 @@ body {
 
 .network-graph-intro {
   animation: network-graph-intro 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.caramelo-topbar .top-nav-link[data-active="true"] {
+  color: #fff;
+  background-color: rgb(128 119 254 / 0.3);
 }

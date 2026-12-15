@@ -1,6 +1,6 @@
 import { useEffect, useCallback, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useParams } from "react-router-dom";
-import { Heading, StatusLight } from "@react-spectrum/s2";
+import { Heading, Provider, StatusLight } from "@react-spectrum/s2";
 import { style } from "@react-spectrum/s2/style" with { type: "macro" };
 import { useOrgStore } from "../stores/orgStore";
 import { usePodStore } from "../stores/podStore";
@@ -95,14 +95,13 @@ export function AppLayout() {
 
   return (
     <div className={appContainer}>
+      <Provider colorScheme="dark">
       <div className={`${topBar} caramelo-topbar`}>
         <Heading level={3} styles={style({ marginY: 0, whiteSpace: "nowrap", flexShrink: 0 })}>
           <Link to="/" className="brand-home" aria-label="Caramelo home">
             <BrandMark />
           </Link>
         </Heading>
-
-        <OrgSwitcher onCreateOrg={() => setCreateOrgOpen(true)} />
 
         <nav aria-label="Main" className={style({ display: "flex", gap: 4, alignItems: "center" })}>
           <NavLink to="/" className="top-nav-link" data-active={onProjects}>
@@ -116,9 +115,11 @@ export function AppLayout() {
         {podId && <StatusLight variant={wsVariant}>{wsLabel}</StatusLight>}
 
         <div className={style({ flexGrow: 1, display: "flex", justifyContent: "end", gap: 8, alignItems: "center" })}>
+          <OrgSwitcher onCreateOrg={() => setCreateOrgOpen(true)} />
           <UserMenu onSignOut={signOut} />
         </div>
       </div>
+      </Provider>
       <div className="caramelo-hairline" />
 
       <div className={`${contentArea} caramelo-canvas`}>
