@@ -16,6 +16,7 @@ const ORG_STORAGE_KEY = "pim.currentOrgSlug";
 export interface OrgContextValue {
   currentOrg: MeOrgSummary | null;
   orgs: MeOrgSummary[];
+  /** Switch org. A slug not in `orgs` yet (e.g. just joined) is applied once it appears. */
   setCurrentOrg: (slug: string) => void;
   hasNoOrgs: boolean;
 }
@@ -42,6 +43,7 @@ function writeStoredSlug(slug: string | null): void {
 export function OrgProvider({ children }: { children: ReactNode }) {
   const { orgs, isAuthenticated } = useAuth();
   const [currentSlug, setCurrentSlug] = useState<string | null>(() => readStoredSlug());
+  const [requestedSlug, setRequestedSlug] = useState<string | null>(null);
 
   // When the org list changes (fresh login, invite accepted, etc.), reconcile
   // the stored slug: drop it if the user is no longer a member, fall back to
@@ -54,13 +56,21 @@ export function OrgProvider({ children }: { children: ReactNode }) {
       }
       return;
     }
+    if (requestedSlug && orgs.some((o) => o.slug === requestedSlug)) {
+      setRequestedSlug(null);
+      if (requestedSlug !== currentSlug) {
+        setCurrentSlug(requestedSlug);
+        writeStoredSlug(requestedSlug);
+      }
+      return;
+    }
     const stillMember = currentSlug && orgs.some((o) => o.slug === currentSlug);
     if (!stillMember) {
       const next = orgs[0].slug;
       setCurrentSlug(next);
       writeStoredSlug(next);
     }
-  }, [isAuthenticated, orgs, currentSlug]);
+  }, [isAuthenticated, orgs, currentSlug, requestedSlug]);
 
   const slugRef = useRef<string | null>(currentSlug);
   slugRef.current = currentSlug;
@@ -78,7 +88,11 @@ export function OrgProvider({ children }: { children: ReactNode }) {
 
   const setCurrentOrg = useCallback(
     (slug: string) => {
-      if (!orgs.some((o) => o.slug === slug)) return;
+      if (!orgs.some((o) => o.slug === slug)) {
+        setRequestedSlug(slug);
+        return;
+      }
+      setRequestedSlug(null);
       setCurrentSlug(slug);
       writeStoredSlug(slug);
     },

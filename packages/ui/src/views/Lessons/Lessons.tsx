@@ -193,7 +193,7 @@ export function Lessons() {
           )}
         </Heading>
         <Text styles={style({ color: "neutral-subdued", font: "body-sm" })}>
-          What Piñata learned from past runs. Active lessons are given to later runs in the same repository.
+          What agents learned from past runs. Active lessons are given to later runs in the same repository.
         </Text>
       </div>
 

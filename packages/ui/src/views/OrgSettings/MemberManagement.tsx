@@ -15,6 +15,7 @@ import { style } from "@react-spectrum/s2/style" with { type: "macro" };
 import {
   getOrgMembers,
   inviteMember,
+  resendInvite,
   revokeInvite,
   updateMemberRole,
   removeMember,
@@ -23,6 +24,7 @@ import {
 } from "../../services/api";
 import { useAuth } from "../../contexts/AuthContext";
 import { useOrg } from "../../contexts/OrgContext";
+import { inviteExpiryLabel, invitePath } from "../../services/pendingInvite";
 
 const page = style({ padding: 24, display: "flex", flexDirection: "column", gap: 24 });
 const section = style({ display: "flex", flexDirection: "column", gap: 12 });
@@ -115,11 +117,26 @@ export function MemberManagement() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const copyInviteLink = (inviteId: string) => {
-    const url = `${window.location.origin}/accept/${inviteId}`;
+    const url = `${window.location.origin}${invitePath(inviteId)}`;
     navigator.clipboard.writeText(url).then(() => {
       setCopiedId(inviteId);
       setTimeout(() => setCopiedId((prev) => (prev === inviteId ? null : prev)), 2000);
     });
+  };
+
+  const [resentId, setResentId] = useState<string | null>(null);
+
+  const resend = async (inviteId: string) => {
+    if (!slug) return;
+    setError(null);
+    try {
+      await resendInvite(slug, inviteId);
+      setResentId(inviteId);
+      setTimeout(() => setResentId((prev) => (prev === inviteId ? null : prev)), 2000);
+      await reload();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to resend invite");
+    }
   };
 
   const revoke = async (inviteId: string) => {
@@ -222,10 +239,20 @@ export function MemberManagement() {
                 <div className={`${grow} ${row}`}>
                   <Text><strong>{i.email}</strong></Text>
                   <Badge variant={roleVariant(i.role)}>{i.role}</Badge>
+                  {i.status === "expired" ? (
+                    <Badge variant="notice">expired</Badge>
+                  ) : (
+                    inviteExpiryLabel(i.expires_at) && <Text>{inviteExpiryLabel(i.expires_at)}</Text>
+                  )}
                 </div>
                 <Button variant="secondary" onPress={() => copyInviteLink(i.invite_id)}>
                   {copiedId === i.invite_id ? "Copied!" : "Copy link"}
                 </Button>
+                {canManage && (
+                  <Button variant="secondary" onPress={() => resend(i.invite_id)}>
+                    {resentId === i.invite_id ? "Sent!" : i.status === "expired" ? "Renew & resend" : "Resend"}
+                  </Button>
+                )}
                 {canManage && (
                   <Button variant="secondary" onPress={() => revoke(i.invite_id)}>
                     Revoke

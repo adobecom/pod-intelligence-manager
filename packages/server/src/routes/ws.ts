@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { addClient } from "../ws/index.js";
+import { addClient, addUserClient } from "../ws/index.js";
 import { verifyImsToken } from "../middleware/ims-verify.js";
 import { upsertUserByIms } from "../services/users.js";
 import { findOrgBySlug, getMembership, listOrgsForUser } from "../services/orgs.js";
@@ -44,6 +44,11 @@ export default async function wsRoutes(app: FastifyInstance) {
         socket.close(1008, "Invalid IMS token");
         return;
       }
+    }
+
+    if (url.searchParams.get("channel") === "user") {
+      addUserClient(userRecord.user_id, socket);
+      return;
     }
 
     if (orgSlug) {

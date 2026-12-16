@@ -14,12 +14,11 @@ vi.mock("../db/connection.js", () => ({
   withTransaction: (fn: () => unknown) => fn(),
 }));
 
-const { notifyOrgInviteDM } = vi.hoisted(() => ({
-  notifyOrgInviteDM: vi.fn(),
-}));
+const { sendToUser } = vi.hoisted(() => ({ sendToUser: vi.fn() }));
 
-vi.mock("../services/slack.js", () => ({
-  notifyOrgInviteDM,
+vi.mock("../ws/index.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../ws/index.js")>()),
+  sendToUser,
 }));
 
 // Knowledge graph has side-effects at import; stub it
@@ -100,8 +99,20 @@ async function call(
 }
 
 beforeEach(() => {
-  notifyOrgInviteDM.mockClear();
+  sendToUser.mockClear();
 });
+
+async function invite(email: string, role: "member" | "admin" = "member") {
+  const res = await call("POST", `/api/orgs/${orgSlug}/invites`, "owner@example.com", { email, role });
+  expect(res.statusCode).toBe(200);
+  return res.json() as { invite_id: string; expires_at: string };
+}
+
+function expire(inviteId: string) {
+  testDb
+    .prepare("UPDATE org_invites SET expires_at = ? WHERE invite_id = ?")
+    .run("2000-01-01T00:00:00.000Z", inviteId);
+}
 
 describe("Org members + invites", () => {
   let inviteId = "";
@@ -116,16 +127,6 @@ describe("Org members + invites", () => {
     expect(body.email).toBe("newbie@example.com");
     expect(body.role).toBe("member");
     inviteId = body.invite_id;
-    expect(notifyOrgInviteDM).toHaveBeenCalledTimes(1);
-    expect(notifyOrgInviteDM).toHaveBeenCalledWith(
-      expect.objectContaining({
-        inviteeEmail: "newbie@example.com",
-        orgName: "Acme",
-        role: "member",
-        inviteId: body.invite_id,
-        inviterLabel: "Owner",
-      }),
-    );
   });
 
   it("non-member cannot list members", async () => {
@@ -238,6 +239,7 @@ describe("Org members + invites", () => {
   });
 
   it("inviting the same email twice returns the same invite", async () => {
+    upsertUserByIms({ email: "dedupe@example.com" });
     const first = (
       await call("POST", `/api/orgs/${orgSlug}/invites`, "owner@example.com", {
         email: "dedupe@example.com",
@@ -251,6 +253,172 @@ describe("Org members + invites", () => {
       })
     ).json();
     expect(second.invite_id).toBe(first.invite_id);
-    expect(notifyOrgInviteDM).toHaveBeenCalledTimes(1);
+    expect(sendToUser).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Invite onboarding", () => {
+  it("new invites expire after 14 days", async () => {
+    const inv = await invite("ttl@example.com");
+    const days = (Date.parse(inv.expires_at) - Date.now()) / 864e5;
+    expect(days).toBeGreaterThan(13.9);
+    expect(days).toBeLessThanOrEqual(14);
+  });
+
+  it("invitee can preview the invite before accepting", async () => {
+    const inv = await invite("preview@example.com", "admin");
+    const res = await call("GET", `/api/orgs/invites/${inv.invite_id}`, "preview@example.com");
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({
+      org_slug: orgSlug,
+      org_name: "Acme",
+      role: "admin",
+      inviter_label: "Owner",
+      status: "pending",
+      current_role: null,
+    });
+  });
+
+  it("preview for a different account returns a masked email hint", async () => {
+    const inv = await invite("someone@example.com");
+    const res = await call("GET", `/api/orgs/invites/${inv.invite_id}`, "stranger@example.com");
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toMatchObject({ code: "email_mismatch", invited_email: "s***@example.com" });
+    expect(JSON.stringify(res.json())).not.toContain("Acme");
+  });
+
+  it("preview of an unknown invite returns 404", async () => {
+    const res = await call("GET", "/api/orgs/invites/inv_missing", "stranger@example.com");
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("invitee can decline; the invite disappears and cannot be accepted", async () => {
+    const inv = await invite("decline@example.com");
+    const res = await call("POST", `/api/orgs/invites/${inv.invite_id}/decline`, "decline@example.com");
+    expect(res.statusCode).toBe(200);
+
+    const me = (await call("GET", "/api/me", "decline@example.com")).json();
+    expect(me.pending_invites).toHaveLength(0);
+    const members = (await call("GET", `/api/orgs/${orgSlug}/members`, "owner@example.com")).json();
+    expect(members.invites.map((i: { email: string }) => i.email)).not.toContain("decline@example.com");
+
+    const accept = await call("POST", `/api/orgs/accept/${inv.invite_id}`, "decline@example.com");
+    expect(accept.statusCode).toBe(410);
+    expect(accept.json().code).toBe("declined");
+  });
+
+  it("only the invitee can decline", async () => {
+    const inv = await invite("keep@example.com");
+    const res = await call("POST", `/api/orgs/invites/${inv.invite_id}/decline`, "stranger@example.com");
+    expect(res.statusCode).toBe(403);
+    expect((await call("GET", "/api/me", "keep@example.com")).json().pending_invites).toHaveLength(1);
+  });
+
+  it("expired invites cannot be accepted and are hidden from the invitee", async () => {
+    const inv = await invite("late@example.com");
+    expire(inv.invite_id);
+
+    const accept = await call("POST", `/api/orgs/accept/${inv.invite_id}`, "late@example.com");
+    expect(accept.statusCode).toBe(410);
+    expect(accept.json().code).toBe("expired");
+    expect((await call("GET", "/api/me", "late@example.com")).json().pending_invites).toHaveLength(0);
+
+    const members = (await call("GET", `/api/orgs/${orgSlug}/members`, "owner@example.com")).json();
+    const listed = members.invites.find((i: { invite_id: string }) => i.invite_id === inv.invite_id);
+    expect(listed.status).toBe("expired");
+  });
+
+  it("re-inviting an expired invite renews it and notifies again", async () => {
+    const user = upsertUserByIms({ email: "renew@example.com" });
+    const inv = await invite("renew@example.com");
+    expire(inv.invite_id);
+    sendToUser.mockClear();
+
+    const again = await invite("renew@example.com");
+    expect(again.invite_id).toBe(inv.invite_id);
+    expect(Date.parse(again.expires_at)).toBeGreaterThan(Date.now());
+    expect(sendToUser).toHaveBeenCalledWith(user.user_id, { type: "invites_changed" });
+  });
+
+  it("admin can resend an invite, renewing its expiry", async () => {
+    const user = upsertUserByIms({ email: "resend@example.com" });
+    const inv = await invite("resend@example.com");
+    expire(inv.invite_id);
+    sendToUser.mockClear();
+
+    const res = await call(
+      "POST",
+      `/api/orgs/${orgSlug}/invites/${inv.invite_id}/resend`,
+      "owner@example.com",
+    );
+    expect(res.statusCode).toBe(200);
+    expect(res.json().status).toBe("pending");
+    expect(sendToUser).toHaveBeenCalledWith(user.user_id, { type: "invites_changed" });
+
+    const accept = await call("POST", `/api/orgs/accept/${inv.invite_id}`, "resend@example.com");
+    expect(accept.statusCode).toBe(200);
+    expect(accept.json().org_slug).toBe(orgSlug);
+  });
+
+  it("non-admins cannot resend invites", async () => {
+    const inv = await invite("resend-denied@example.com");
+    const res = await call(
+      "POST",
+      `/api/orgs/${orgSlug}/invites/${inv.invite_id}/resend`,
+      "stranger@example.com",
+    );
+    expect(res.statusCode).toBe(403);
+  });
+
+  it("accepting an invite never changes an existing member's role", async () => {
+    const promoted = await invite("existing@example.com", "admin");
+    await call("POST", `/api/orgs/accept/${promoted.invite_id}`, "existing@example.com");
+
+    // A second invite can exist if it was created before the first acceptance.
+    const user = upsertUserByIms({ email: "existing@example.com" });
+    testDb
+      .prepare(
+        `INSERT INTO org_invites (invite_id, org_id, email, role, invited_by_user_id, created_at, expires_at)
+         SELECT 'inv_stale', org_id, 'existing@example.com', 'member', ?, ?, ? FROM orgs WHERE slug = ?`,
+      )
+      .run(ownerUserId, new Date().toISOString(), new Date(Date.now() + 864e5).toISOString(), orgSlug);
+
+    const preview = (await call("GET", "/api/orgs/invites/inv_stale", "existing@example.com")).json();
+    expect(preview.current_role).toBe("admin");
+    const accept = await call("POST", "/api/orgs/accept/inv_stale", "existing@example.com");
+    expect(accept.statusCode).toBe(200);
+    expect(accept.json().role).toBe("admin");
+    expect(user.user_id).toBe(accept.json().user_id);
+  });
+
+  it("accepting twice returns 409 instead of a generic error", async () => {
+    const inv = await invite("twice@example.com");
+    expect((await call("POST", `/api/orgs/accept/${inv.invite_id}`, "twice@example.com")).statusCode).toBe(200);
+    const second = await call("POST", `/api/orgs/accept/${inv.invite_id}`, "twice@example.com");
+    expect(second.statusCode).toBe(409);
+    expect(second.json().code).toBe("accepted");
+  });
+
+  it("notifies an existing invitee account when invites change", async () => {
+    const user = upsertUserByIms({ email: "live@example.com" });
+    const inv = await invite("live@example.com");
+    expect(sendToUser).toHaveBeenCalledWith(user.user_id, { type: "invites_changed" });
+
+    sendToUser.mockClear();
+    await call("DELETE", `/api/orgs/${orgSlug}/invites/${inv.invite_id}`, "owner@example.com");
+    expect(sendToUser).toHaveBeenCalledWith(user.user_id, { type: "invites_changed" });
+  });
+
+  it("does not notify when the invitee has no account yet", async () => {
+    await invite("no-account-yet@example.com");
+    expect(sendToUser).not.toHaveBeenCalled();
+  });
+
+  it("rejects org slugs that collide with invite routes", async () => {
+    for (const slug of ["accept", "invites"]) {
+      const res = await call("POST", "/api/orgs", "owner@example.com", { slug, name: slug });
+      expect(res.statusCode).toBeGreaterThanOrEqual(400);
+      expect(res.statusCode).toBeLessThan(500);
+    }
   });
 });

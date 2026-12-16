@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Button, Heading, InlineAlert, Text } from "@react-spectrum/s2";
+import { Button, ButtonGroup, Heading, InlineAlert, Text } from "@react-spectrum/s2";
 import { style } from "@react-spectrum/s2/style" with { type: "macro" };
-import { acceptInvite } from "../services/api";
+import { acceptInvite, declineInvite } from "../services/api";
+import { inviteExpiryLabel } from "../services/pendingInvite";
 import { useAuth } from "../contexts/AuthContext";
 import { useOrg } from "../contexts/OrgContext";
 
@@ -43,18 +44,31 @@ const grow = style({ flexGrow: 1 });
 export function PendingInvitesBanner() {
   const { pendingInvites, refreshMe } = useAuth();
   const { setCurrentOrg } = useOrg();
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState<{ id: string; action: "accept" | "decline" } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const accept = async (inviteId: string, slug: string) => {
-    setBusy(inviteId);
+    setBusy({ id: inviteId, action: "accept" });
     setError(null);
     try {
       await acceptInvite(inviteId);
-      await refreshMe();
       setCurrentOrg(slug);
+      await refreshMe();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to accept invite");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const decline = async (inviteId: string) => {
+    setBusy({ id: inviteId, action: "decline" });
+    setError(null);
+    try {
+      await declineInvite(inviteId);
+      await refreshMe();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to decline invite");
     } finally {
       setBusy(null);
     }
@@ -72,15 +86,29 @@ export function PendingInvitesBanner() {
           <div className={row}>
             <div className={grow}>
               <Heading level={4}>{i.org_name}</Heading>
-              <Text>Role: {i.role}</Text>
+              <Text>
+                Invited by {i.inviter_label} as {i.role}
+                {inviteExpiryLabel(i.expires_at) ? ` · ${inviteExpiryLabel(i.expires_at)}` : ""}
+              </Text>
             </div>
-            <Button
-              variant="accent"
-              onPress={() => accept(i.invite_id, i.org_slug)}
-              isDisabled={busy !== null}
-            >
-              {busy === i.invite_id ? "Accepting…" : "Accept"}
-            </Button>
+            <ButtonGroup>
+              <Button
+                variant="accent"
+                onPress={() => accept(i.invite_id, i.org_slug)}
+                isPending={busy?.id === i.invite_id && busy.action === "accept"}
+                isDisabled={busy !== null}
+              >
+                Accept
+              </Button>
+              <Button
+                variant="secondary"
+                onPress={() => decline(i.invite_id)}
+                isPending={busy?.id === i.invite_id && busy.action === "decline"}
+                isDisabled={busy !== null}
+              >
+                Decline
+              </Button>
+            </ButtonGroup>
           </div>
         </div>
       ))}

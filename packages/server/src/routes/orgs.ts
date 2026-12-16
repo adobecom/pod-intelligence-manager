@@ -12,14 +12,19 @@ import {
   createInvite,
   revokeInvite,
   acceptInvite,
+  declineInvite,
   findInviteById,
+  findInviteWithOrg,
+  inviteStatus,
+  renewInvite,
   removeMember,
   updateMemberRole,
   type OrgRole,
 } from "../services/orgs.js";
 import { canInvite, canRemoveMember, canUpdateMemberRole } from "../services/org-permissions.js";
-import { notifyOrgInviteDM } from "../services/slack.js";
+import { findUserByEmail } from "../services/users.js";
 import { rejectServiceToken } from "../middleware/service-authz.js";
+import { sendToUser } from "../ws/index.js";
 
 const CreateOrgSchema = z.object({
   slug: z.string().min(2).max(40),
@@ -58,6 +63,48 @@ function requireMember(
   return { org, role: membership.role };
 }
 
+/** Let the invitee's open Caramelo tabs refresh their pending invites. */
+function notifyInviteeChanged(email: string): void {
+  const user = findUserByEmail(email);
+  if (user) sendToUser(user.user_id, { type: "invites_changed" });
+}
+
+function maskEmail(email: string): string {
+  const [local, domain] = email.split("@");
+  if (!domain) return "***";
+  return `${local.slice(0, 1)}***@${domain}`;
+}
+
+type InviteForUser =
+  | { ok: true; invite: NonNullable<ReturnType<typeof findInviteWithOrg>> }
+  | { ok: false; status: number; body: { error: string; code: string; invited_email?: string } };
+
+/** Resolve an invite for the signed-in invitee, without revealing other people's invites. */
+function inviteForUser(inviteId: string, email: string): InviteForUser {
+  const invite = findInviteWithOrg(inviteId);
+  if (!invite) {
+    return { ok: false, status: 404, body: { error: "Invite not found. It may have been revoked.", code: "not_found" } };
+  }
+  if (invite.email.toLowerCase() !== email.toLowerCase()) {
+    return {
+      ok: false,
+      status: 403,
+      body: {
+        error: "This invite was sent to a different email address.",
+        code: "email_mismatch",
+        invited_email: maskEmail(invite.email),
+      },
+    };
+  }
+  return { ok: true, invite };
+}
+
+const INVITE_CLOSED_ERRORS = {
+  accepted: { status: 409, error: "This invite has already been accepted." },
+  declined: { status: 410, error: "This invite was declined." },
+  expired: { status: 410, error: "This invite has expired. Ask an org admin to resend it." },
+} as const;
+
 export default async function orgsRoutes(app: FastifyInstance) {
   app.addHook("preHandler", async (req, reply) => {
     if (!rejectServiceToken(req, reply)) return;
@@ -81,7 +128,9 @@ export default async function orgsRoutes(app: FastifyInstance) {
       org_slug: i.org_slug,
       org_name: i.org_name,
       role: i.role,
+      inviter_label: i.inviter_label,
       created_at: i.created_at,
+      expires_at: i.expires_at,
     }));
     return {
       user: {
@@ -136,6 +185,8 @@ export default async function orgsRoutes(app: FastifyInstance) {
         email: i.email,
         role: i.role,
         created_at: i.created_at,
+        expires_at: i.expires_at,
+        status: inviteStatus(i),
       })),
     };
   });
@@ -219,16 +270,7 @@ export default async function orgsRoutes(app: FastifyInstance) {
         role: req.body.role,
         invitedByUserId: req.userRecord.user_id,
       });
-      if (created) {
-        const inviterLabel = req.userRecord.display_name?.trim() || req.userRecord.email;
-        notifyOrgInviteDM({
-          inviteeEmail: invite.email,
-          inviteId: invite.invite_id,
-          orgName: resolved.org.name,
-          role: invite.role,
-          inviterLabel,
-        });
-      }
+      if (created) notifyInviteeChanged(invite.email);
       return invite;
     },
   );
@@ -248,6 +290,73 @@ export default async function orgsRoutes(app: FastifyInstance) {
         return { error: "Invite not found" };
       }
       revokeInvite(req.params.inviteId);
+      notifyInviteeChanged(invite.email);
+      return { ok: true };
+    },
+  );
+
+  app.post<{ Params: { slug: string; inviteId: string } }>(
+    "/api/orgs/:slug/invites/:inviteId/resend",
+    async (req, reply) => {
+      const resolved = requireMember(req, reply);
+      if (!resolved || !resolved.org) return;
+      if (!canInvite(resolved.role)) {
+        reply.code(403);
+        return { error: "Only admins and owners can resend invites" };
+      }
+      const existing = findInviteById(req.params.inviteId);
+      if (!existing || existing.org_id !== resolved.org.org_id) {
+        reply.code(404);
+        return { error: "Invite not found" };
+      }
+      const invite = renewInvite(existing.invite_id);
+      if (!invite) {
+        reply.code(409);
+        return { error: "Invite is no longer open" };
+      }
+      notifyInviteeChanged(invite.email);
+      return { ...invite, status: inviteStatus(invite) };
+    },
+  );
+
+  app.get<{ Params: { inviteId: string } }>(
+    "/api/orgs/invites/:inviteId",
+    async (req, reply) => {
+      const resolved = inviteForUser(req.params.inviteId, req.userRecord.email);
+      if (!resolved.ok) {
+        reply.code(resolved.status);
+        return resolved.body;
+      }
+      const { invite } = resolved;
+      const membership = getMembership(invite.org_id, req.userRecord.user_id);
+      return {
+        invite_id: invite.invite_id,
+        org_slug: invite.org_slug,
+        org_name: invite.org_name,
+        role: invite.role,
+        inviter_label: invite.inviter_label,
+        created_at: invite.created_at,
+        expires_at: invite.expires_at,
+        status: inviteStatus(invite),
+        current_role: membership?.role ?? null,
+      };
+    },
+  );
+
+  app.post<{ Params: { inviteId: string } }>(
+    "/api/orgs/invites/:inviteId/decline",
+    async (req, reply) => {
+      const resolved = inviteForUser(req.params.inviteId, req.userRecord.email);
+      if (!resolved.ok) {
+        reply.code(resolved.status);
+        return resolved.body;
+      }
+      const status = inviteStatus(resolved.invite);
+      if (status === "accepted") {
+        reply.code(409);
+        return { error: INVITE_CLOSED_ERRORS.accepted.error, code: status };
+      }
+      if (status === "pending" || status === "expired") declineInvite(resolved.invite.invite_id);
       return { ok: true };
     },
   );
@@ -255,21 +364,23 @@ export default async function orgsRoutes(app: FastifyInstance) {
   app.post<{ Params: { inviteId: string } }>(
     "/api/orgs/accept/:inviteId",
     async (req, reply) => {
-      const invite = findInviteById(req.params.inviteId);
-      if (!invite || invite.accepted_at) {
-        reply.code(404);
-        return { error: "Invite not found or already accepted" };
+      const resolved = inviteForUser(req.params.inviteId, req.userRecord.email);
+      if (!resolved.ok) {
+        reply.code(resolved.status);
+        return resolved.body;
       }
-      if (invite.email.toLowerCase() !== req.userRecord.email.toLowerCase()) {
-        reply.code(403);
-        return { error: "Invite email does not match your account" };
+      const status = inviteStatus(resolved.invite);
+      if (status !== "pending") {
+        const closed = INVITE_CLOSED_ERRORS[status];
+        reply.code(closed.status);
+        return { error: closed.error, code: status };
       }
       const membership = acceptInvite(req.params.inviteId, req.userRecord.user_id);
       if (!membership) {
         reply.code(400);
         return { error: "Failed to accept invite" };
       }
-      return membership;
+      return { ...membership, org_slug: resolved.invite.org_slug };
     },
   );
 }
