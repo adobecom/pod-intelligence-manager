@@ -6,6 +6,9 @@ import { useOrg } from "../contexts/OrgContext";
 import { CreateOrgModal } from "../views/CreateOrg/CreateOrgModal";
 import { PendingInvitesBanner } from "./PendingInvitesBanner";
 import { BrandMark } from "./BrandMark";
+import { router } from "../router";
+import { useRouterPathname } from "../hooks/useRouterPathname";
+import { invitePath, peekPendingInvite, takePendingInvite } from "../services/pendingInvite";
 
 const wrapper = style({
   display: "flex",
@@ -21,17 +24,35 @@ export function OrgGate({ children }: { children: ReactNode }) {
   const { hasNoOrgs, currentOrg } = useOrg();
   const { pendingInvites } = useAuth();
   const [modalOpen, setModalOpen] = useState(false);
+  const pathname = useRouterPathname();
+  const onAcceptRoute = pathname.startsWith("/accept/");
+  // IMS can return to a different URL after sign-in; resume the invite the user opened.
+  const resumeInviteId = onAcceptRoute ? null : peekPendingInvite();
+
+  useEffect(() => {
+    if (!resumeInviteId) return;
+    const id = takePendingInvite();
+    if (id) void router.navigate(invitePath(id), { replace: true });
+  }, [resumeInviteId]);
 
   // Only open the "Create first org" modal when there are zero orgs AND zero
   // pending invites — otherwise the PendingInvitesBanner takes precedence.
   useEffect(() => {
-    if (hasNoOrgs && pendingInvites.length === 0) setModalOpen(true);
+    if (hasNoOrgs && pendingInvites.length === 0 && !onAcceptRoute && !resumeInviteId) setModalOpen(true);
     else setModalOpen(false);
-  }, [hasNoOrgs, pendingInvites.length]);
+  }, [hasNoOrgs, pendingInvites.length, onAcceptRoute, resumeInviteId]);
 
   // Let the /accept/:inviteId route render directly — it handles its own state.
   // This must come after all hooks to avoid a Rules of Hooks violation.
-  if (window.location.pathname.startsWith("/accept/")) return <>{children}</>;
+  if (onAcceptRoute) return <>{children}</>;
+
+  if (resumeInviteId) {
+    return (
+      <div className={wrapper}>
+        <Text>Opening your invite…</Text>
+      </div>
+    );
+  }
 
   if (hasNoOrgs && pendingInvites.length > 0) {
     return <PendingInvitesBanner />;

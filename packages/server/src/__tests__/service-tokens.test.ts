@@ -40,7 +40,6 @@ vi.mock("../services/knowledge-graph.js", () => ({
 }));
 
 vi.mock("../services/slack.js", () => ({
-  notifyOrgInviteDM: vi.fn(),
   notifyConflictResolved: vi.fn(),
 }));
 

@@ -11,6 +11,7 @@ import { useOrg } from "../contexts/OrgContext";
 import { UserMenu } from "../components/UserMenu";
 import { BrandMark } from "../components/BrandMark";
 import { OrgSwitcher } from "../components/OrgSwitcher";
+import { NotificationsMenu } from "../components/NotificationsMenu";
 import { CreateOrgModal } from "../views/CreateOrg/CreateOrgModal";
 
 const loadOrg = useOrgStore.getState().loadOrg;
@@ -115,6 +116,7 @@ export function AppLayout() {
         {podId && <StatusLight variant={wsVariant}>{wsLabel}</StatusLight>}
 
         <div className={style({ flexGrow: 1, display: "flex", justifyContent: "end", gap: 8, alignItems: "center" })}>
+          <NotificationsMenu />
           <OrgSwitcher onCreateOrg={() => setCreateOrgOpen(true)} />
           <UserMenu onSignOut={signOut} />
         </div>

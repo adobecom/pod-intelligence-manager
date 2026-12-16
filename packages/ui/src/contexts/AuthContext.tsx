@@ -11,6 +11,9 @@ import {
 import { imsAuthService, type PimIms } from "../services/imsAuth";
 import { env } from "../config/env";
 import { apiFetch, setAuthTokenGetter } from "../services/api";
+import { useWebSocket } from "../hooks/useWebSocket";
+
+const FOCUS_REFRESH_MS = 30_000;
 
 export interface MeOrgSummary {
   org_id: string;
@@ -32,7 +35,9 @@ export interface MePendingInvite {
   org_slug: string;
   org_name: string;
   role: "admin" | "member";
+  inviter_label: string;
   created_at: string;
+  expires_at: string | null;
 }
 
 interface MePayload {
@@ -87,12 +92,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     const payload = (await res.json()) as MePayload;
+    lastRefresh.current = Date.now();
     setUser(payload.user);
     setOrgs(payload.orgs);
     setPendingInvites(payload.pending_invites ?? []);
     setAuthError(null);
     setIsApiReady(true);
   }, []);
+
+  const lastRefresh = useRef(0);
+
+  /** Background refresh: keeps the current session on transient errors. */
+  const refreshQuietly = useCallback(async (): Promise<void> => {
+    lastRefresh.current = Date.now();
+    try {
+      const res = await apiFetch("/api/me");
+      if (!res.ok) return;
+      const payload = (await res.json()) as MePayload;
+      setOrgs(payload.orgs);
+      setPendingInvites(payload.pending_invites ?? []);
+    } catch {
+      // next focus or event retries
+    }
+  }, []);
+
+  useWebSocket(
+    isApiReady && user ? `user:${user.user_id}` : undefined,
+    (event) => {
+      if (event.type === "invites_changed") void refreshQuietly();
+    },
+    { channel: "user" },
+  );
+
+  useEffect(() => {
+    if (!isApiReady) return;
+    const onFocus = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastRefresh.current < FOCUS_REFRESH_MS) return;
+      void refreshQuietly();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
+  }, [isApiReady, refreshQuietly]);
 
   useEffect(() => {
     if (env.authMode === "trust") {

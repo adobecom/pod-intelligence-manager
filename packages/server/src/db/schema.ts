@@ -74,7 +74,9 @@ export function createTables(options: { memoryMigrationThroughVersion?: number }
       role TEXT NOT NULL CHECK (role IN ('admin','member')),
       invited_by_user_id TEXT NOT NULL REFERENCES users(user_id),
       created_at TEXT NOT NULL,
-      accepted_at TEXT
+      accepted_at TEXT,
+      expires_at TEXT,
+      declined_at TEXT
     );
 
     CREATE INDEX IF NOT EXISTS idx_org_invites_email ON org_invites(email) WHERE accepted_at IS NULL;
@@ -719,6 +721,13 @@ export function createTables(options: { memoryMigrationThroughVersion?: number }
   try { db.exec("CREATE INDEX IF NOT EXISTS idx_skill_catalog_blobs_embedding_retry ON skill_catalog_blobs(embedding_status, next_retry_at, embedding_attempts)"); } catch { /* already exists */ }
   try { db.exec("CREATE INDEX IF NOT EXISTS idx_skill_catalog_snapshots_default_ready ON skill_catalog_snapshots(source_id, is_default_ref DESC, state, created_at DESC)"); } catch { /* already exists */ }
   try { db.exec("ALTER TABLE users ADD COLUMN is_service INTEGER NOT NULL DEFAULT 0"); } catch { /* already exists */ }
+  try { db.exec("ALTER TABLE org_invites ADD COLUMN expires_at TEXT"); } catch { /* already exists */ }
+  try { db.exec("ALTER TABLE org_invites ADD COLUMN declined_at TEXT"); } catch { /* already exists */ }
+  db.exec(`
+    UPDATE org_invites
+    SET expires_at = strftime('%Y-%m-%dT%H:%M:%fZ', created_at, '+14 days')
+    WHERE expires_at IS NULL
+  `);
   try {
     db.exec(`
       CREATE TABLE IF NOT EXISTS service_principals (

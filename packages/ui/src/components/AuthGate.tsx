@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import {
   Button,
   CustomDialog,
@@ -11,6 +11,7 @@ import { style } from "@react-spectrum/s2/style" with { type: "macro" };
 import LockClose from "@react-spectrum/s2/illustrations/gradient/generic2/LockClose";
 import { useAuth } from "../contexts/AuthContext";
 import { BrandMark } from "./BrandMark";
+import { inviteIdFromPath, rememberPendingInvite } from "../services/pendingInvite";
 
 const gateBg = new URL("../assets/gate-bg.png", import.meta.url).href;
 
@@ -64,10 +65,20 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const { isAuthenticated, isLoading, isApiReady, authError, signIn } = useAuth();
 
   const showGate = isLoading || !isAuthenticated || !isApiReady;
+  const inviteId = showGate ? inviteIdFromPath(window.location.pathname) : null;
+
+  useEffect(() => {
+    if (inviteId) rememberPendingInvite(inviteId);
+  }, [inviteId]);
 
   if (!showGate) return <>{children}</>;
 
   const isNetworkError = authError === "network";
+  const message = isNetworkError
+    ? "Unable to reach the Caramelo server. Check your connection and retry."
+    : inviteId
+      ? "You've been invited to an organization on Caramelo. Sign in with your Adobe account to review the invite."
+      : "Sign in with your Adobe account to continue.";
 
   return (
     <GateDialogShell>
@@ -100,11 +111,15 @@ export function AuthGate({ children }: { children: ReactNode }) {
                   maxWidth: "[420px]",
                 })}
               >
-                {isNetworkError
-                  ? "Unable to reach the PIM server. Check your connection and retry."
-                  : "Sign in with your Adobe account to continue."}
+                {message}
               </Text>
-              <Button variant="accent" onPress={signIn}>
+              <Button
+                variant="accent"
+                onPress={() => {
+                  if (inviteId) rememberPendingInvite(inviteId);
+                  signIn();
+                }}
+              >
                 {isNetworkError ? "Retry" : "Sign in with Adobe"}
               </Button>
             </>

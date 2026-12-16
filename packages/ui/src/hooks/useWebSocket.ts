@@ -9,6 +9,11 @@ interface WSEvent {
 
 export type WSStatus = "connecting" | "connected" | "disconnected";
 
+export interface UseWebSocketOptions {
+  /** `user` subscribes to events for the signed-in user (e.g. invites), independent of any org. */
+  channel?: "user";
+}
+
 /**
  * Subscribe to real-time PIM events. The server multiplexes rooms by `podId` query param;
  * use roomId `"global"` for org-wide broadcasts (e.g. project context updates).
@@ -16,7 +21,9 @@ export type WSStatus = "connecting" | "connected" | "disconnected";
 export function useWebSocket(
   roomId: string | undefined,
   onEvent: (event: WSEvent) => void,
+  options: UseWebSocketOptions = {},
 ): WSStatus {
+  const { channel } = options;
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const onEventRef = useRef(onEvent);
@@ -37,10 +44,10 @@ export function useWebSocket(
 
       setStatus("connecting");
       const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-      const params = new URLSearchParams({ podId: stableRoomId });
+      const params = new URLSearchParams(channel ? { channel } : { podId: stableRoomId });
       const token = getAuthToken();
       if (token) params.set("token", token);
-      const orgSlug = getOrgSlug();
+      const orgSlug = channel ? null : getOrgSlug();
       if (orgSlug) params.set("org", orgSlug);
       const ws = new WebSocket(`${protocol}//${window.location.host}/ws?${params.toString()}`);
       wsRef.current = ws;
@@ -79,7 +86,7 @@ export function useWebSocket(
       clearTimeout(reconnectTimeout.current);
       wsRef.current?.close();
     };
-  }, [roomId]);
+  }, [roomId, channel]);
 
   return status;
 }

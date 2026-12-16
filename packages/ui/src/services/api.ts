@@ -689,11 +689,41 @@ export interface OrgMember {
   created_at: string;
 }
 
+export type InviteStatus = "pending" | "expired" | "accepted" | "declined";
+
 export interface OrgPendingInvite {
   invite_id: string;
   email: string;
   role: Exclude<OrgRole, "owner">;
   created_at: string;
+  expires_at: string | null;
+  status: InviteStatus;
+}
+
+export interface InvitePreview {
+  invite_id: string;
+  org_slug: string;
+  org_name: string;
+  role: Exclude<OrgRole, "owner">;
+  inviter_label: string;
+  created_at: string;
+  expires_at: string | null;
+  status: InviteStatus;
+  /** The viewer's role in the org if they are already a member. */
+  current_role: OrgRole | null;
+}
+
+/** API error that keeps the server's machine-readable `code` and extra fields. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+    readonly details: Record<string, unknown> = {},
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
 }
 
 export interface OrgMembersResponse {
@@ -712,8 +742,8 @@ export async function getOrgMembers(slug: string): Promise<OrgMembersResponse> {
 async function postOrThrow<T>(url: string, init: RequestInit): Promise<T> {
   const res = await apiFetch(url, init);
   if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(body.error ?? `Request failed (${res.status})`);
+    const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+    throw new ApiError(body.error ?? `Request failed (${res.status})`, res.status, body.code, body);
   }
   return res.json() as Promise<T>;
 }
@@ -758,9 +788,31 @@ export async function removeMember(slug: string, userId: string): Promise<void> 
   );
 }
 
-export async function acceptInvite(inviteId: string): Promise<{ org_id: string; role: OrgRole }> {
-  return postOrThrow<{ org_id: string; role: OrgRole }>(
+export async function acceptInvite(
+  inviteId: string,
+): Promise<{ org_id: string; org_slug: string; role: OrgRole }> {
+  return postOrThrow<{ org_id: string; org_slug: string; role: OrgRole }>(
     `/api/orgs/accept/${encodeURIComponent(inviteId)}`,
+    { method: "POST" },
+  );
+}
+
+export async function getInvitePreview(inviteId: string): Promise<InvitePreview> {
+  return postOrThrow<InvitePreview>(`/api/orgs/invites/${encodeURIComponent(inviteId)}`, {
+    method: "GET",
+  });
+}
+
+export async function declineInvite(inviteId: string): Promise<void> {
+  await postOrThrow<{ ok: boolean }>(
+    `/api/orgs/invites/${encodeURIComponent(inviteId)}/decline`,
+    { method: "POST" },
+  );
+}
+
+export async function resendInvite(slug: string, inviteId: string): Promise<OrgPendingInvite> {
+  return postOrThrow<OrgPendingInvite>(
+    `/api/orgs/${encodeURIComponent(slug)}/invites/${encodeURIComponent(inviteId)}/resend`,
     { method: "POST" },
   );
 }

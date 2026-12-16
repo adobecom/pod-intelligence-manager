@@ -118,7 +118,7 @@ function CreateProjectDialog() {
             <Heading slot="title">New project</Heading>
             <Content>
               <div className={style({ display: "flex", flexDirection: "column", gap: 16 })}>
-                <Text>A project holds the lessons Piñata learns for one product or team.</Text>
+                <Text>A project holds the lessons learned for one product or team.</Text>
                 {error && (
                   <InlineAlert variant="negative">
                     <Content>{error}</Content>
@@ -152,7 +152,7 @@ export function Projects() {
         <div>
           <Heading level={2} styles={style({ marginY: 0 })}>Projects</Heading>
           <Text styles={style({ color: "neutral-subdued", font: "body-sm" })}>
-            {currentOrg ? `In ${currentOrg.name}. ` : ""}Open a project to see what Piñata has learned for it.
+            {currentOrg ? `In ${currentOrg.name}. ` : ""}Open a project to see its lessons.
           </Text>
         </div>
         <CreateProjectDialog />
@@ -164,7 +164,7 @@ export function Projects() {
         <IllustratedMessage>
           <FolderOpen />
           <Heading>No projects yet</Heading>
-          <Content>Create a project, then connect it to a repository so Piñata runs can share lessons.</Content>
+          <Content>Create a project, then connect it to a repository so agent runs can share lessons.</Content>
         </IllustratedMessage>
       ) : (
         <div className="project-grid">

@@ -38,6 +38,15 @@ interface ClientMeta {
 // Map of podId -> Set of connected WebSocket clients
 const clients = new Map<string, Set<ClientMeta>>();
 
+interface UserClientMeta {
+  ws: WebSocket;
+  alive: boolean;
+}
+
+// User-scoped sockets carry only events about the connected user (e.g. their
+// own invites), so they do not require org membership to subscribe.
+const userClients = new Map<string, Set<UserClientMeta>>();
+
 // Heartbeat: ping all clients every 60s, terminate unresponsive ones
 const heartbeatTimer = setInterval(() => {
   const now = Date.now();
@@ -63,6 +72,19 @@ const heartbeatTimer = setInterval(() => {
     }
 
     if (podClients.size === 0) clients.delete(podId);
+  }
+
+  for (const [userId, sockets] of userClients) {
+    for (const meta of sockets) {
+      if (!meta.alive) {
+        meta.ws.terminate();
+        sockets.delete(meta);
+        continue;
+      }
+      meta.alive = false;
+      meta.ws.ping();
+    }
+    if (sockets.size === 0) userClients.delete(userId);
   }
 }, HEARTBEAT_INTERVAL_MS);
 
@@ -125,5 +147,39 @@ export function broadcastToAll(event: Omit<WSEvent, "podId"> & { podId?: string 
         meta.ws.send(message);
       }
     }
+  }
+}
+
+export interface UserWSEvent {
+  type: "invites_changed";
+  payload?: unknown;
+}
+
+export function addUserClient(userId: string, ws: WebSocket) {
+  // The socket can close while auth is still being verified; its close event has then already fired.
+  if (ws.readyState !== ws.OPEN) return;
+  const meta: UserClientMeta = { ws, alive: true };
+  if (!userClients.has(userId)) userClients.set(userId, new Set());
+  userClients.get(userId)!.add(meta);
+  ws.on("pong", () => {
+    meta.alive = true;
+  });
+  ws.on("message", () => {
+    meta.alive = true;
+  });
+  ws.on("close", () => {
+    const sockets = userClients.get(userId);
+    if (!sockets) return;
+    sockets.delete(meta);
+    if (sockets.size === 0) userClients.delete(userId);
+  });
+}
+
+export function sendToUser(userId: string, event: UserWSEvent) {
+  const sockets = userClients.get(userId);
+  if (!sockets) return;
+  const message = JSON.stringify(event);
+  for (const { ws } of sockets) {
+    if (ws.readyState === ws.OPEN) ws.send(message);
   }
 }
