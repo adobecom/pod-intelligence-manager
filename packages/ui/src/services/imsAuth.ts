@@ -148,7 +148,9 @@ class ImsAuthService {
           environment: env.imsEnv,
           useLocalStorage: false,
           logsEnabled: false,
-          redirect_uri: window.location.origin + window.location.pathname,
+          // IMS only honours registered redirect URIs and otherwise falls back to the client's
+          // default (www.adobe.com). Always return to the root; pendingInvite restores deep links.
+          redirect_uri: `${window.location.origin}/`,
 
           onReady: () => {
             this.checkExistingSession(onAccessToken);
