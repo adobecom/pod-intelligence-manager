@@ -85,9 +85,11 @@ import {
   type MemoryMetric,
 } from "../../services/memory-metrics.js";
 import type { ServiceTokenAuthMetadata } from "../../services/service-tokens.js";
+import { boundedParamRouterOptions } from "../../middleware/validation.js";
 import memoryV2SearchRoutes, {
   MEMORY_V2_RECORD_ID_MAX_LENGTH,
 } from "../memory-v2-search.js";
+import { MEMORY_V2_PATH_PARAM_MAX_LENGTH } from "../memory-v2-write.js";
 
 const principal: ServiceTokenAuthMetadata = {
   kind: "service_token",
@@ -107,7 +109,7 @@ let app: FastifyInstance;
 
 beforeAll(async () => {
   app = Fastify({
-    routerOptions: { maxParamLength: MEMORY_V2_RECORD_ID_MAX_LENGTH },
+    routerOptions: boundedParamRouterOptions(MEMORY_V2_PATH_PARAM_MAX_LENGTH),
   });
   app.addHook("onRequest", async (request) => {
     request.auth = principal;
@@ -323,11 +325,13 @@ describe("Slice-2 code memory HTTP surface", () => {
     expect(codeReads.pack).toHaveBeenLastCalledWith({ principal, packId: maxPackId });
 
     codeReads.pack.mockClear();
-    const oversized = await app.inject({
-      method: "GET",
-      url: `/api/v2/memory/packs/${"p".repeat(129)}`,
-    });
-    expect(oversized.statusCode).toBe(404);
+    for (const [length, status] of [[129, 400], [MEMORY_V2_PATH_PARAM_MAX_LENGTH + 1, 404]]) {
+      const oversized = await app.inject({
+        method: "GET",
+        url: `/api/v2/memory/packs/${"p".repeat(length)}`,
+      });
+      expect(oversized.statusCode).toBe(status);
+    }
     expect(codeReads.pack).not.toHaveBeenCalled();
   });
 
@@ -347,12 +351,16 @@ describe("Slice-2 code memory HTTP surface", () => {
     }
     codeReads.record.mockClear();
 
-    const oversized = await app.inject({
-      method: "GET",
-      url: `/api/v2/memory/records/${"x".repeat(MEMORY_V2_RECORD_ID_MAX_LENGTH + 1)}?version=1`,
-    });
-    // The router and route-level guard share the frozen 128-character limit.
-    expect(oversized.statusCode).toBe(404);
+    for (const [length, status] of [
+      [MEMORY_V2_RECORD_ID_MAX_LENGTH + 1, 400],
+      [MEMORY_V2_PATH_PARAM_MAX_LENGTH + 1, 404],
+    ]) {
+      const oversized = await app.inject({
+        method: "GET",
+        url: `/api/v2/memory/records/${"x".repeat(length)}?version=1`,
+      });
+      expect(oversized.statusCode).toBe(status);
+    }
     expect(codeReads.record).not.toHaveBeenCalled();
 
     const detailQuery = await app.inject({
