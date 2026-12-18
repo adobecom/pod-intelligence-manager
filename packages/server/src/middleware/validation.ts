@@ -1,6 +1,11 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import type { ZodSchema, ZodError } from "zod";
 
+export function boundedParamRouterOptions(maxParamLength: number) {
+  // Keep the router limit and fall through to not-found instead of Fastify's 414.
+  return { maxParamLength, onMaxParamLength: undefined };
+}
+
 /**
  * Fastify's built-in JSON parser rejects requests with
  * `Content-Type: application/json` and an empty body before route handlers run.

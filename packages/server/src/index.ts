@@ -27,9 +27,7 @@ import memoryMcpRoutes from "./routes/memory-mcp.js";
 import memoryV2BindingRoutes from "./routes/memory-v2-binding.js";
 import memoryV2CapabilitiesRoutes from "./routes/memory-v2-capabilities.js";
 import memoryV2ReadinessRoutes from "./routes/memory-v2-readiness.js";
-import memoryV2SearchRoutes, {
-  MEMORY_V2_RECORD_ID_MAX_LENGTH,
-} from "./routes/memory-v2-search.js";
+import memoryV2SearchRoutes from "./routes/memory-v2-search.js";
 import memoryV2WriteRoutes, {
   MEMORY_V2_PATH_PARAM_MAX_LENGTH,
 } from "./routes/memory-v2-write.js";
@@ -92,7 +90,7 @@ import {
 } from "./services/memory-metrics.js";
 import { createAuthHook } from "./middleware/auth.js";
 import { resolveRequestOrg } from "./middleware/org-context.js";
-import { registerJsonBodyParser } from "./middleware/validation.js";
+import { boundedParamRouterOptions, registerJsonBodyParser } from "./middleware/validation.js";
 import { registerMemoryV2AvailabilityGuard } from "./middleware/memory-v2-availability.js";
 import {
   isMemoryApiPath,
@@ -108,12 +106,7 @@ const PORT = parseInt(process.env.PORT ?? "4000", 10);
 const HOST = process.env.PIM_SERVER_HOST ?? "0.0.0.0";
 const app = Fastify({
   logger: true,
-  routerOptions: {
-    maxParamLength: Math.max(
-      MEMORY_V2_RECORD_ID_MAX_LENGTH,
-      MEMORY_V2_PATH_PARAM_MAX_LENGTH,
-    ),
-  },
+  routerOptions: boundedParamRouterOptions(MEMORY_V2_PATH_PARAM_MAX_LENGTH),
 });
 registerJsonBodyParser(app);
 setSkillCatalogMetricSink(createCloudWatchSkillCatalogMetricSink(app.log));
