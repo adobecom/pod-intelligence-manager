@@ -4,7 +4,7 @@
 // authorship filters can use. Results are cached in SQLite with a 7-day TTL
 // so repeat queries don't re-hit the Slack/GitHub APIs.
 
-import { WebClient } from "@slack/web-api";
+import { SlackClient } from "../integrations/slack-api.js";
 import type { ContextSearchActor } from "@pim/shared";
 import db from "../db/connection.js";
 
@@ -125,7 +125,7 @@ function writeCache(kind: string, value: string, actor: ContextSearchActor): voi
   }
 }
 
-function firstSlackClient(): WebClient | null {
+function firstSlackClient(): SlackClient | null {
   const envs = [
     "SLACK_USER_TOKEN_MWP",
     "SLACK_USER_TOKEN_AEM_ENG",
@@ -133,7 +133,7 @@ function firstSlackClient(): WebClient | null {
   ];
   for (const e of envs) {
     const token = process.env[e];
-    if (token) return new WebClient(token);
+    if (token) return new SlackClient(token);
   }
   return null;
 }

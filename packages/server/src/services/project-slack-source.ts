@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { WebClient } from "@slack/web-api";
+import { SlackClient } from "../integrations/slack-api.js";
 import type { ProjectSourceCapabilities, ProjectSourceChange, ProjectSourceChangeEvidence } from "@pim/shared";
 import { redactSecrets } from "./secret-scan.js";
 
@@ -238,11 +238,7 @@ interface PaginationResult {
 }
 
 function defaultClientFactory(token: string): SlackClientLike {
-  return new WebClient(token, {
-    maxRequestConcurrency: 1,
-    rejectRateLimitedCalls: true,
-    retryConfig: { retries: 0 },
-  }) as unknown as SlackClientLike;
+  return new SlackClient(token) as unknown as SlackClientLike;
 }
 
 function workspaceTokens(env: PollSlackProjectSourceOptions["env"]): WorkspaceToken[] {

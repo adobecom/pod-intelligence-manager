@@ -80,7 +80,7 @@ All six follow the same contract — `async function search<Source>(opts) → {s
 
 ### Slack (3 workspaces)
 - **File:** `packages/server/src/integrations/slack.ts`
-- **Client:** `@slack/web-api` (already installed).
+- **Client:** `packages/server/src/integrations/slack-api.ts`, a small fetch-based Slack Web API client.
 - **Env:** `SLACK_USER_TOKEN_MWP`, `SLACK_USER_TOKEN_AEM_ENG`, `SLACK_USER_TOKEN_ADOBEDOTCOM`. Any subset works; empty workspaces are skipped.
 - **Auth:** User tokens (not bot) — `search.messages` requires `search:read`, which bot tokens don't get by default. Slack's granular `search:read.public` scope is rejected by `search.messages` (a known Slack inconsistency), so use the broader `search:read`. The integration filters out non-public channels (`is_private`, `is_im`, `is_mpim`) server-side so only public-channel hits leave the server regardless of what the user's token can technically reach.
 - **Query:** `{query} after:{YYYY-MM-DD}` (derived from `time_window_days`), sorted by timestamp descending.

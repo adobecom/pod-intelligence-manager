@@ -1,4 +1,4 @@
-import { WebClient } from "@slack/web-api";
+import { SlackClient } from "./slack-api.js";
 import type { SearchDocument } from "@pim/shared";
 import { type IntegrationResult, type IntegrationSearchOpts, truncate, isoDaysAgo } from "./types.js";
 
@@ -87,7 +87,7 @@ export async function searchSlack(opts: IntegrationSearchOpts): Promise<Integrat
         .map((binding) => bindingForWorkspace(binding, ws.name))
         .filter((channel): channel is string => !!channel && /^C[A-Z0-9]+$/.test(channel));
       if (opts.project_id && allowedChannels.length === 0) return [];
-      const client = new WebClient(process.env[ws.envVar]!);
+      const client = new SlackClient(process.env[ws.envVar]!);
       const res = await client.search.messages({
         query: buildSlackQuery(opts, allowedChannels),
         count: perWorkspace,
