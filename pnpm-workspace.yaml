@@ -5,3 +5,4 @@ onlyBuiltDependencies:
   - "@swc/core"
 overrides:
   "form-data@>=4.0.0 <4.0.6": "^4.0.6"
+  "semver@>=7.0.0 <7.8.6": "^7.8.6"

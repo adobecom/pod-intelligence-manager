@@ -1,4 +1,4 @@
-import { WebClient } from "@slack/web-api";
+import { SlackClient } from "../integrations/slack-api.js";
 import type { Conflict } from "@pim/shared";
 import db from "../db/connection.js";
 import { EMAIL_RE } from "./identity-resolver.js";
@@ -13,7 +13,7 @@ import { EMAIL_RE } from "./identity-resolver.js";
 const token = process.env.SLACK_BOT_TOKEN;
 const defaultChannel = process.env.SLACK_CHANNEL_ID;
 
-const slack = token ? new WebClient(token) : null;
+const slack = token ? new SlackClient(token) : null;
 
 /** Channel notifications (conflicts, pressure, backlog) — needs token + channel. */
 function isChannelNotificationsEnabled(): boolean {
